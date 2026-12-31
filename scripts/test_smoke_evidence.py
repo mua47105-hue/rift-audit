@@ -219,6 +219,49 @@ class HonestLimit(unittest.TestCase):
         self.assertEqual(se.MAX_CALLS, 1000)
 
 
+class HostileSummaryShape(unittest.TestCase):
+    """Round-2 edges: a summary that does not say PASS or FAIL is not a PASS."""
+
+    def _with_summary(self, tmp: str, body: str) -> se.Verdict:
+        folder = write_run(Path(tmp), 5)
+        (folder / "summary.txt").write_text(body)
+        return verdict_of(folder)
+
+    def test_no_verdict_line_is_unverified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v = self._with_summary(tmp, "calls_ok: 5/5\ncalls_healed_after_rotation: 0\ncalls_failed: 0\n")
+        self.assertEqual(v.status, "UNVERIFIED")
+
+    def test_unknown_verdict_word_is_unverified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v = self._with_summary(tmp, "calls_ok: 5/5\ncalls_healed_after_rotation: 0\ncalls_failed: 0\nVERDICT: MAYBE\n")
+        self.assertEqual(v.status, "UNVERIFIED")
+
+    def test_unparsable_ok_count_is_unverified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v = self._with_summary(tmp, "calls_ok: x/5\ncalls_healed_after_rotation: 0\ncalls_failed: 0\nVERDICT: PASS\n")
+        self.assertEqual(v.status, "UNVERIFIED")
+
+    def test_unreadable_call_file_is_unverified_not_a_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = write_run(Path(tmp), 5)
+            os.chmod(folder / "call_3.out", 0)
+            try:
+                v = verdict_of(folder)
+            finally:
+                os.chmod(folder / "call_3.out", 0o644)
+        self.assertEqual(v.status, "UNVERIFIED")
+        self.assertTrue(any("no readable output file" in r for r in v.reasons))
+
+    def test_directory_in_place_of_a_call_file_is_unverified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = write_run(Path(tmp), 3)
+            (folder / "call_2.out").unlink()
+            (folder / "call_2.out").mkdir()
+            v = verdict_of(folder)
+        self.assertEqual(v.status, "UNVERIFIED")
+
+
 class StaleSummary(unittest.TestCase):
     """An aborted run leaves the previous run's summary beside newer call files."""
 

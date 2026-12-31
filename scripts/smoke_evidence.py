@@ -20,7 +20,9 @@ The verifier also confronts the script's summary with the raw files:
     ok + healed != the number of answered calls) is a FAIL;
   - a summary older than any call file belongs to an earlier run, so the
     evidence is UNVERIFIED (live mode only: see --archived);
-  - a call count above MAX_CALLS is refused as UNVERIFIED, never looped over.
+  - a call count above MAX_CALLS is refused as UNVERIFIED, never looped over;
+  - a summary with no verdict word, an unknown one, or an unparsable answered
+    count is UNVERIFIED, as is any call file that cannot be read.
 
 What this tool does NOT check: `elapsed_s` in the summary (file mtimes are not
 reliable enough to audit a duration), which model answered, or the network.
@@ -111,11 +113,11 @@ def call_answered(text: str | None, seq: int) -> bool:
 
 
 def read_output(path: Path) -> str | None:
-    """Read a per-call output, truncated to MAX_OUTPUT_BYTES. None when absent."""
+    """Read a per-call output, truncated to MAX_OUTPUT_BYTES. None when absent or unreadable."""
     try:
         with path.open("rb") as handle:
             data = handle.read(MAX_OUTPUT_BYTES)
-    except (FileNotFoundError, IsADirectoryError):
+    except OSError:  # missing, a directory, permission denied, ...
         return None
     return data.decode("utf-8", errors="replace")
 
@@ -169,6 +171,12 @@ def load_evidence(smoke_dir: Path, archived: bool = False) -> tuple[Evidence | N
     if calls > MAX_CALLS:
         problems.append(f"{SUMMARY_FILE} names {calls} calls, above the cap of {MAX_CALLS}; refusing to loop over it")
         return None, problems
+    if script_verdict not in ("PASS", "FAIL"):
+        problems.append(f"{SUMMARY_FILE} names no verdict or an unknown one ({script_verdict!r}); expected PASS or FAIL")
+        return None, problems
+    if ok is None:
+        problems.append(f"{SUMMARY_FILE} has a {KEY_OK} line whose answered count does not parse")
+        return None, problems
 
     outputs: dict[int, str | None] = {}
     for seq in range(1, calls + 1):
@@ -189,7 +197,7 @@ def judge(evidence: Evidence) -> Verdict:
 
     missing = [seq for seq in unanswered if evidence.outputs.get(seq) is None]
     if missing:
-        reasons.append("no output file for call(s) " + ", ".join(map(str, missing)))
+        reasons.append("no readable output file for call(s) " + ", ".join(map(str, missing)))
         return Verdict("UNVERIFIED", unanswered, reasons)
 
     if unanswered:
