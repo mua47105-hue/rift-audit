@@ -6,7 +6,11 @@ name: CI
 #   1. every shell script parses (bash -n)
 #   2. every workflow is valid YAML
 #   3. the CLI patcher unit tests pass (3 tests, synthetic binary)
-#   4. the smoke-evidence verifier tests pass (control, planted case, honest limit)
+#   4. the smoke-evidence verifier tests pass (control, planted, hostile, stale)
+#   5. the verifier refuses a planted false PASS, for the right reason (exit 1)
+#
+# Actions are pinned to commit SHAs (the tag each SHA was resolved from is in
+# the comment), so a moved tag cannot change what this workflow runs.
 
 permissions:
   contents: read
@@ -25,9 +29,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.12"
 
@@ -65,17 +68,26 @@ jobs:
       - name: Smoke-evidence verifier tests
         run: python3 -I scripts/test_smoke_evidence.py -v
 
+      - name: Property check on the verifier
+        run: python3 -I verify/properties_evidence.py
+
       - name: Verifier refuses a planted false PASS
         # The one thing that must not break, checked in CI: a run whose summary
-        # says PASS while a call's output lacks its marker must exit 1.
+        # says PASS while a call's output lacks its marker must exit 1 (FAIL).
+        # The summary is re-stamped after the plant so the evidence is fresh and
+        # the refusal is the planted case, not the stale-summary guard (exit 2).
         run: |
           set -euo pipefail
           d="$(mktemp -d)"
           for i in $(seq 1 5); do printf 'SMOKE-%s\n' "$i" > "$d/call_$i.out"; done
-          printf 'calls_ok: 5/5\ncalls_failed: 0\nVERDICT: PASS\n' > "$d/summary.txt"
+          printf 'calls_ok: 5/5\ncalls_healed_after_rotation: 0\ncalls_failed: 0\nVERDICT: PASS\n' > "$d/summary.txt"
           python3 -I scripts/smoke_evidence.py "$d" >/dev/null && echo "control: green on clean evidence"
           printf 'SMOKE-2\n' > "$d/call_4.out"
-          if python3 -I scripts/smoke_evidence.py "$d" >/dev/null; then
-            echo "::error::verifier accepted a planted false PASS"; exit 1
+          sleep 1; touch "$d/summary.txt"
+          set +e
+          python3 -I scripts/smoke_evidence.py "$d" >/dev/null; rc=$?
+          set -e
+          if [ "$rc" -ne 1 ]; then
+            echo "::error::verifier did not refuse the planted false PASS with exit 1 (got $rc)"; exit 1
           fi
-          echo "planted case: verifier went red as required"
+          echo "planted case: verifier refused with exit 1 as required"

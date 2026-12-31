@@ -1,73 +1,90 @@
 # Baseline — phase 0
 
-Every number names the run or log it came from. **[O]** means read from a file the run
-wrote; **[D]** means computed from observed values, with the method stated. Nothing here
-is a guess. The runtime is the upstream template byte for byte (`c909c57e`); the only
-non-default setting in any run is named in its row.
+Every number names the run or the receipt it came from. **[O]** means read from a file kept
+in this repository; **[D]** means computed from observed values, with the method stated.
+Nothing here is a guess. The runtime is the upstream template byte for byte (`c909c57e`);
+the only non-default setting in any run is named in its row.
+
+Receipts live under `receipts/phase-0/`: `github/run-<id>/` for GitHub runs,
+`sandbox/run-<n>/` for sandbox runs, plus `sandbox/install.log`, `sandbox/install-warm.log`
+and `sandbox/egress.json.redacted` (a snapshot taken after run 4, with the gateway URL
+removed; `egress.json` holds a loopback proxy URL with a password and is never copied
+whole).
 
 ## Environments
 
 | | GitHub runner | Sandbox |
 |---|---|---|
-| Machine | GitHub-hosted `ubuntu-latest` (run `52984100967`) | 2 vCPU, 8 GB, Debian 13, no sudo |
-| Egress | fresh runner IP, direct | shared IP `8.212.10.159` (HK) direct, plus WARP exits once rotation starts |
-| Evidence | artifact `wazi-quota-smoke-52984100967` | `receipts/phase-0/sandbox/run-{1,2,3}/` |
+| Machine | GitHub-hosted `ubuntu-latest` | 2 vCPU, 8 GB, Debian 13, no sudo |
+| Egress | runner IP, direct until rotation | shared IP `8.212.10.159` (HK) direct, then WARP exits |
+| Runs | `52984100967` (25 calls), `52991386476` (150 calls) | runs 1, 2, 3 (builder) and 4 (the round-1 judge) |
 
 ## Install (`install_wazi_cli.sh`)
 
 | Measure | GitHub | Sandbox | Source |
 |---|---|---|---|
-| Cold install wall time | 14 s [O] | 12.4 s [O] | step duration; `time` in the sandbox log |
-| Cache state before install | miss (restore step 0.0 s, download ran) [O] | n/a (first install) | run steps |
+| Cold install, wall time | 14 s [O] | 12.4 s [O] | run `52984100967` step; `sandbox/install.log` |
+| Warm install (cache hit), wall time | 3.0 s [O] | 0.40 s [O] | run `52991386476` step; `sandbox/install-warm.log` |
+| Cache restore step before a warm install | 14 s [O] | n/a | run `52991386476` steps |
 | SHA-256 gate | OK [O] | OK [O] | logs |
-| Patches applied / Windows paths remaining | 10 / 0 [O] | 10 / 0 [O] | logs |
-| Version gate | `opencode v3.0.0` [O] | `opencode v3.0.0` [O] | logs |
-| Installed size | not measured | 778 MB [O] | `du` |
-
-Warm install (cache hit path) was not measured in either environment; the GitHub cache
-was a miss on this first run. It stays open as the phase's stretch ask.
+| Patches applied / Windows paths remaining | 10 / 0 [O] | 10 / 0 [O] | `sandbox/install.log` |
+| Version gate | `opencode v3.0.0` [O] | `opencode v3.0.0` [O] | `sandbox/install.log` |
+| Installed size | not measured | 778 MB [O] | `du`, not kept as a file |
 
 ## App start (`start_wazi_app.sh start`)
 
 | Measure | GitHub | Sandbox | Source |
 |---|---|---|---|
-| Cold start: launch → `FC_OK` probe passed | 14 s, pass 1 [O] | 12.9 s, pass 1 [O] | step duration; sandbox log |
-| Warm start: app already running → probe passed | not measured | 3.5 s, pass 1 [O] | run-3 log |
-| Egress at start | `routing=True autoRotate=True`, direct [O] | same [O] | logs |
-| Service | live on `service.json` URL [O] | `127.0.0.1:49374` [O] | status |
+| Cold start, 25-call run: launch → probe passed | 14 s, pass 1 [O] | 12.9 s, pass 1 [O] | run step; `sandbox/run-1/sandbox-smoke.log` |
+| Cold start, 150-call run | 76 s: pass 1 hit the free-tier wall, the app rotated, the script bounced, pass 2 passed [O] | not repeated | `github/run-52991386476-calls150/github-smoke.log` |
+| Warm start (app already running) → probe passed | not measured | 3.5 s, pass 1 [O] | `sandbox/run-2/sandbox-smoke.log` line 5 (`real 0m3.476s`) |
+| Egress at start | `routing=True autoRotate=True` [O] | same [O] | logs |
 
-The brief's "first probe may need the built-in bounce on a 2-core box" did not occur
-in either environment: every start passed on pass 1.
+The brief's "first probe may need the built-in bounce" happened once, on GitHub in the
+150-call run, and `do_start`'s three-pass design recovered it on pass 2.
 
-## Quota smoke (`wazi_quota_smoke.sh`, 25 calls, `deepseek-v4.1-flash-free#high`)
+## Quota smoke (`wazi_quota_smoke.sh`, `deepseek-v4.1-flash-free#high`)
 
-| Run | Environment | ok | healed | failed | rotations | exit IPs seen | elapsed | Script verdict | Recount (`scripts/smoke_evidence.py`) |
-|---|---|---|---|---|---|---|---|---|---|
-| `52984100967` | GitHub | 25 | 0 | 0 | 0 → 0 | 1 (direct) | 74 s [O] | PASS | PASS, 25 markers [O] |
-| sandbox run 1 | sandbox, defaults | 22 | 2 | 1 | 0 → 6 | 5 | 462 s [O] | FAIL | FAIL, call 18 [O] |
-| sandbox run 2 | sandbox, defaults | 23 | 0 | 2 | 6 → 8 | 7 (cumulative) | 483 s [O] | FAIL | FAIL, calls 15, 16 [O] |
-| sandbox run 3 | sandbox, `WAZI_ROTATION_WAIT_S=900` | 25 | 0 | 0 | 9 → 9 | 8 (cumulative) | 83 s [O] | PASS | PASS, 25 markers [O] |
+"Wall hits" counts calls that printed the free-tier message. "Healed" is the script's own
+count: the wall hit, the heal verified, the same call answered.
 
-Run 3 hit the wall zero times, so its longer rotation wait was never used; the setting
-is recorded because it was set, not because it changed the outcome.
+| Run | Environment | Calls | ok | healed | failed | Wall hits | Rotations during run | Exit used for most calls | Elapsed | Script | Recount |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `52984100967` | GitHub, 25 calls | 25 | 25 | 0 | 0 | 0 | 0 → 0 | direct | 74 s [O] | PASS | PASS [O] |
+| run 3 | sandbox, 25 calls, `WAZI_ROTATION_WAIT_S=900` | 25 | 25 | 0 | 0 | 0 | 9 → 9 | one WARP exit | 83 s [O] | PASS | PASS [O] |
+| `52991386476` | GitHub, 150 calls | 150 | 147 | 1 | 2 | 3 | 2 → 8 | see below | 885 s [O] | FAIL | FAIL, calls 93 and 139 [O] |
+| run 1 | sandbox, 25 calls, defaults | 25 | 22 | 2 | 1 | 3 | 0 → 6 | see below | 462 s [O] | FAIL | FAIL, call 18 [O] |
+| run 2 | sandbox, 25 calls, defaults | 25 | 23 | 0 | 2 | 1 | 6 → 8 | — | 483 s [O] | FAIL | FAIL, calls 15 and 16 [O] |
+| run 4 (judge) | sandbox, 25 calls, defaults | 25 | 24 | 0 | 1 | 1 | 9 → 10 | — | 512 s [O] | FAIL | FAIL, call 7 [O] |
 
-**Per-call cadence [D].** GitHub: 74 s / 25 calls = 3.0 s per call. Sandbox, warm and
-direct: run 2's calls 1–14 finished between 22:52:31 and 22:53:09 [O] (output-file
-mtimes) = 38 s / 13 intervals = 2.9 s per call.
+Each recount is `python3 scripts/smoke_evidence.py <receipt> --archived`; the receipt's
+`evidence-verdict.json` holds the result.
 
-**Exit IPs [O]** (from each run's `summary.txt`, `exit_ips_seen`): run 3 saw
-`104.28.215.68`, `2a09:bac5:3983:263c::3cf:c`, `8.212.10.159`, `2a09:bac5:3982:2e1e::498:23`,
-`2a09:bac1:31e0::3cf:51`, `2a09:bac5:3981:2e1e::498:6f`, `2a09:bac5:3981:2646::3d0:2e`,
-`2a09:bac5:3981:2e1e::498:40` — three IPv4 and five IPv6 exits across MASQUE, WireGuard
-and direct transports.
+**Window size on a fresh IP [D].** GitHub run `52991386476` answered calls 1–47 on the
+runner's own IP, then call 48 hit the wall [O]. That is ~47 calls for the `#high` variant,
+below the ~100 the brief quotes for lighter calls. After the heal, calls 49–92 answered on
+one WARP exit (44 calls) before call 93 hit the wall again [O].
 
-## Heal timing (sandbox run 1) [D]
+**Per-call cadence [D].** GitHub, 25 calls: 74 s / 25 = 3.0 s per call. Sandbox, warm and
+direct: run 2's calls 1–14 finished between 22:52:31 and 22:53:09 [O] (output-file mtimes
+in the live folder, not kept) = 38 s / 13 intervals = 2.9 s per call.
 
-The smoke log has no per-line timestamps, so heal durations are derived from the
-rotation timestamps the app wrote to `egress.json` [O], relative to the smoke start at
-22:44:06 [O]:
+**Exit IPs per run [O].** The script's `exit_ips_seen` line is the app's cumulative
+history, not the run's own exits, so it is not used here. Per run, from the `[wazi-app]`
+log lines: run 3 used one exit (`2a09:bac5:3981:2e1e::498:40`, WARP WireGuard) for all 25
+calls. Run 1's heals landed on `104.28.215.68` (MASQUE) for calls 2–16 and on
+`8.212.10.159` (Direct, the sandbox's own IP) for call 17; its third heal ended on
+`2a09:bac5:3982:2e1e::498:23` (WireGuard). The 150-call GitHub run rotated through six
+exits: two IPv4 MASQUE and four IPv6 WireGuard or MASQUE addresses
+(`github/run-52991386476-calls150/summary.txt`, `exit_ips_seen`).
 
-| Rotation | At | Seconds since smoke start | Seconds since previous rotation |
+## Heal timing [D]
+
+The smoke logs carry no per-line timestamps, so heal durations are derived. For sandbox
+run 1 the app's rotation timestamps are in `sandbox/egress.json.redacted` (`rotations[]`,
+epoch ms) [O]; the smoke started at 22:44:06 +08:00 [O] (`run-1/sandbox-smoke.log`).
+
+| Rotation | At (+08:00) | Seconds since smoke start | Seconds since previous rotation |
 |---|---|---|---|
 | 1 | 22:45:54 | 108 | 108 |
 | 2 | 22:46:37 | 151 | 43 |
@@ -76,37 +93,41 @@ rotation timestamps the app wrote to `egress.json` [O], relative to the smoke st
 | 5 | 22:49:38 | 333 | 48 |
 | 6 | 22:51:23 | 438 | 105 |
 
-Each verified heal needed two rotations (the first candidate was itself burned): heal 1
-completed after rotation 2 (≥ 151 s after the wall hit on call 1), heal 2 after rotation 4
-(285 − 257 = 28 s between its two rotations). The brief's "~50 s per heal" was measured
-on fresh runner IPs; on this shared sandbox the time between rotations ranged from 27 s to
-108 s because most candidates were rejected before one passed the strict probe. Exact
-per-heal wall time is **not known** for phase 0; phase 1's event stream exists to make it
-an observation rather than a derivation.
+Heal 1 (call 1) was verified after rotation 2, so it took at least 151 s. Heal 2 (call 17)
+was verified after rotation 4, 28 s after rotation 3. Rotations 1 and 2 both landed on
+`104.28.215.68` with `ok: true` [O]; why the app rotated twice to the same exit is not
+known from these files. Exact per-heal wall time is **not known** in phase 0; the phase-1
+event stream exists to make it an observation.
 
-## Findings in the sandbox under exit-pool exhaustion
+## Findings about the template under load
 
-These occurred only in the sandbox, where the direct IP and most nearby WARP exits were
-already burned (18 quota buckets by 23:14). They are facts about the template's behaviour
-under load, each with the signature that identifies it; none is fixed in phase 0, which
-changes no template file.
+Each has the signature that identifies it. None is fixed in phase 0, which changes no
+template file; all are phase-1 work items (`.100x/decisions.tsv`, the `pivot` row).
 
 | # | Finding | Signature | Seen in |
 |---|---|---|---|
-| F1 | `do_heal` bounces once and probes once. When the post-bounce probe fails for a non-quota reason, the heal returns failure and the call is marked FAILED; there is no second probe, unlike `do_start`'s three passes. | `[wazi-app] probe failed (exit 1); last lines:` followed by nothing, then `heal completed but the probe did not pass (verdict=3)` | run 1 call 18; run 2 call 15 |
-| F2 | A non-quota transient on the call right after a rotation is not retried: only the free-limit verdict triggers a heal. | `ERR_PROXY_TUNNEL: Proxy refused to open a tunnel: 502 Bad Gateway` → `FAILED (verdict=3)` | run 2 call 16 |
-| F3 | After a bounce with every candidate burned, the loopback gateway (`:13430`) resets connections (`http_code 000` in 2 ms [O]) while the engine's own port still answers, so `wait_for_service` passes and every engine request then fails. The app logs `egress health rotation fell back to usage reset without starting { status: 'missing' }`. | gateway `000`; engine probes timing out at 120 s [O] | manual bounce at 23:02; recovered by itself at 23:14:18 (≈ 12 min) |
-| F4 | The default rotation wait (`WAZI_ROTATION_WAIT_S=240`) is shorter than the app's time to a fresh exit under heavy burn, so `do_heal` gives up waiting and bounces into F3. | `no rotation observed` or a rotation that arrives too late to help | run 2 call 15 (rotation 7 at 22:51:23 preceded the wall hit at ≈ 22:53:12) |
+| F1 | `do_heal` bounces once and probes once. When the post-bounce probe fails for a non-quota reason, the heal returns failure and the call is marked FAILED; there is no second probe, unlike `do_start`'s three passes. | `[wazi-app] probe failed (exit 1); last lines:` followed by nothing, then `heal completed but the probe did not pass (verdict=3)` | GitHub `52991386476` calls 93 and 139; sandbox run 1 call 18; run 2 call 15. Four of the seven post-bounce heal probes across both environments failed with this signature (the eighth heal, sandbox run 4, failed differently: F4). |
+| F2 | A non-quota transient on the call right after a rotation is not retried: only the free-limit verdict triggers a heal. | `ERR_PROXY_TUNNEL: Proxy refused to open a tunnel: 502 Bad Gateway` → `FAILED (verdict=3)` | sandbox run 2 call 16 |
+| F3 | After a bounce with every candidate burned, the loopback gateway (`:13430`) resets connections (`http_code 000` in 2 ms [O]) while the engine's own port still answers, so `wait_for_service` passes and every engine request then fails. The app logs `egress health rotation fell back to usage reset without starting { status: 'missing' }`. | gateway `000`; engine probes timing out at 120 s [O] | manual bounce in the sandbox at 23:02; recovered by itself at 23:14:18 (about 12 min) |
+| F4 | The default rotation wait (`WAZI_ROTATION_WAIT_S=240`) can be shorter than the app's time to a fresh exit under heavy burn, so `do_heal` gives up waiting and bounces into F3. | `no new egress rotation observed within 240s`, then a probe that times out (`exit 124`) | sandbox run 4 call 7 |
+| F5 | Nothing stops two smokes from writing the same evidence folder, and an interrupted run leaves the previous run's `summary.txt` beside new call files. | a summary older than the call files beside it | found by the round-1 judge; the verifier now refuses it (`--archived` opts out for copies) |
 
-What the engine did right, in the same runs: two heals rotated to fresh, probe-verified
-exits and the same call then answered (run 1, calls 1 and 17); after the broken-gateway
-state the app's own watchdog found a fresh exit with no intervention (F3, 23:14:18); and
-on that exit the next 25 calls all answered (run 3).
+**Cost of a failed call under exhaustion [D].** Sandbox run 4 spent 512 s on 25 calls of
+which 24 answered at about 2.9 s each, so its one failed call cost about 440 s: a 240 s
+rotation wait, a 120 s probe timeout and a bounce. Eighteen such calls would exceed the
+smoke workflow's 90-minute timeout, and the script has no stop after repeated failures.
+
+**What the engine did right, in the same runs.** On GitHub the heal completed once inside
+the 150-call run (call 48: rotation, bounce, probe passed, same call answered) and 44 more
+calls followed on the new exit. In sandbox run 1 two heals completed (calls 1 and 17).
+`do_start` recovered a wall hit on its second pass (GitHub, 150-call run). After the
+broken-gateway state the app's own watchdog found a fresh exit with no intervention (F3).
+On a fresh runner IP and on a fresh WARP exit, every call answered (the two PASS runs).
 
 ## What this baseline does not cover
 
-- A heal that completes inside the smoke on the GitHub runner: the fresh runner IP never
-  hit the wall, so the GitHub heal path is unproven by this phase.
-- Warm install time in either environment.
-- Any RIFT code of its own beyond the evidence verifier: the bridge, relay and mobile
-  app are later phases.
+- A run that ends PASS **and** contains a heal. The two PASS runs never hit the wall;
+  every run with two or more wall hits ended FAIL because of F1.
+- Exact per-heal wall time; the table above is derived.
+- Any RIFT code of its own beyond the evidence verifier: the bridge, relay and mobile app
+  are later phases.

@@ -1,0 +1,18 @@
+START 2026-12-31T22:41:26+08:00
+Downloading Wazi Code 3.0.0 Linux tarball (~347MB)...
+/home/z/wazi/wazi-download.tar.gz: OK
+photon wasm installed.
+lib: raw=1 js=1
+http.js: raw=1 js=1
+photon-node: raw=1 js=1
+lib: raw=1 js=1
+index.js: raw=1 js=1
+remaining focuscode-main: 0 (total replacements: 10)
+patched /home/z/wazi/app/wazicode-linux-x64/resources/opencode-cli
+installed opencode: opencode v3.0.0
+Wazi Code app install complete (engine + egress runtime).
+
+real	0m12.418s
+user	0m7.396s
+sys	0m3.541s
+EXIT=0 END 2026-12-31T22:41:39+08:00

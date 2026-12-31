@@ -1,0 +1,13 @@
+{
+  "smoke_dir": "receipts/phase-0/github/run-52991386476-calls150",
+  "archived": true,
+  "status": "FAIL",
+  "unanswered": [
+    93,
+    139
+  ],
+  "reasons": [
+    "call 93 did not answer with a whole line 'SMOKE-93'",
+    "call 139 did not answer with a whole line 'SMOKE-139'"
+  ]
+}

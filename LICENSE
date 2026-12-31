@@ -29,9 +29,13 @@ docs/01-06 and tasks/ is copied verbatim from
 "wazi-code-actions-template" by ranigain2-web
 (https://github.com/ranigain2-web/wazi-code-actions-template, commit
 c909c57e8618ce2c5bdfd72fc54986c44d0bc195). That repository ships no license
-file. Its use in RIFT is authorized by the project owner; this MIT license is
-applied to the RIFT repository as a whole and does not claim authorship of
-the template's original work. See docs/runtime-provenance.md for the exact
+file, so upstream has not granted one. The RIFT project owner (the GitHub
+account that owns this repository, a different party from the upstream
+author) authorized its use here, as recorded in BRIEF.md section 2.3. This MIT
+license is applied to the RIFT repository as a whole; it does not claim
+authorship of the template's original work, and it does not bind upstream.
+Anyone redistributing the template's files should ask upstream to add a
+LICENSE and cite that commit. See docs/runtime-provenance.md for the exact
 files and every later change to them.
 
 The runtime downloads and runs the Wazi Code desktop application, which is a

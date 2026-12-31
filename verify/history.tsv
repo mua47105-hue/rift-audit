@@ -13,3 +13,20 @@ ts	id	event	commit	hash	note	result
 2026-12-31T14:53:59Z	evidence-liveness	run	16f98c9	078b6acb895ee3e9	exit 0, 0.3 s	holds
 2026-12-31T14:56:06Z	waived-scripts-test-smoke-evidence-py	waive	5d5b021		Test file: it is the check of the properties on scripts/smoke_evidence.py, not code with a rule of its own; it has no state to model.	waived
 2026-12-31T14:56:06Z	waived-scripts-seed-red-py	waive	5d5b021		Test tooling: plants one known edit in a git-archive copy and records the output; it has no product rule, and its own failure mode (a survived defect) is its exit code.	waived
+2026-12-31T15:37:52Z	evidence-postcondition	amend	f8a0f97	2e50665020d8b0c5	was {"property":"PASS only when no call is unanswered and the summary agrees; FAIL when a call is unanswered or the summary disagrees; UNVERIFIED only when an output file is missing.","covers":"scripts/smoke_evidence.py","command":"python3 -I verify/properties_evidence.py","level":"exhaustive"} evidence: round-1 review F6 and the exhaustive model: absent counts are reported as unchecked, a contradicting verdict or count fails	unchecked
+2026-12-31T15:38:01Z	evidence-state	run	f8a0f97	2e50665020d8b0c5	exit 0, 0.7 s	holds
+2026-12-31T15:38:02Z	evidence-transition	run	f8a0f97	2e50665020d8b0c5	exit 0, 0.7 s	holds
+2026-12-31T15:38:03Z	evidence-precondition	run	f8a0f97	2e50665020d8b0c5	exit 0, 0.7 s	holds
+2026-12-31T15:38:04Z	evidence-postcondition	run	f8a0f97	2e50665020d8b0c5	exit 0, 0.7 s	holds
+2026-12-31T15:38:04Z	evidence-invariant	run	f8a0f97	2e50665020d8b0c5	exit 0, 0.8 s	holds
+2026-12-31T15:38:05Z	evidence-liveness	run	f8a0f97	2e50665020d8b0c5	exit 0, 0.7 s	holds
+2026-12-31T15:38:12Z	evidence-state	run	f8a0f97	2e50665020d8b0c5	exit 0, 0.7 s	holds
+2026-12-31T15:38:13Z	evidence-state	sync	f8a0f97	2e50665020d8b0c5	Read the diff since the last sync: judge() now parses ok/healed, fails a summary that does not add up or carries a negative count, load_evidence refuses a stale summary (live) and a count above MAX_CALLS; model extended to 27,864 states with an independent arithmetic oracle; 7 seeded defects red (scripts/seed_red.py)	holds
+2026-12-31T15:38:13Z	evidence-transition	run	f8a0f97	2e50665020d8b0c5	exit 0, 0.7 s	holds
+2026-12-31T15:38:14Z	evidence-transition	sync	f8a0f97	2e50665020d8b0c5	Read the diff since the last sync: judge() now parses ok/healed, fails a summary that does not add up or carries a negative count, load_evidence refuses a stale summary (live) and a count above MAX_CALLS; model extended to 27,864 states with an independent arithmetic oracle; 7 seeded defects red (scripts/seed_red.py)	holds
+2026-12-31T15:38:14Z	evidence-precondition	run	f8a0f97	2e50665020d8b0c5	exit 0, 0.7 s	holds
+2026-12-31T15:38:15Z	evidence-precondition	sync	f8a0f97	2e50665020d8b0c5	Read the diff since the last sync: judge() now parses ok/healed, fails a summary that does not add up or carries a negative count, load_evidence refuses a stale summary (live) and a count above MAX_CALLS; model extended to 27,864 states with an independent arithmetic oracle; 7 seeded defects red (scripts/seed_red.py)	holds
+2026-12-31T15:38:15Z	evidence-invariant	run	f8a0f97	2e50665020d8b0c5	exit 0, 0.7 s	holds
+2026-12-31T15:38:16Z	evidence-invariant	sync	f8a0f97	2e50665020d8b0c5	Read the diff since the last sync: judge() now parses ok/healed, fails a summary that does not add up or carries a negative count, load_evidence refuses a stale summary (live) and a count above MAX_CALLS; model extended to 27,864 states with an independent arithmetic oracle; 7 seeded defects red (scripts/seed_red.py)	holds
+2026-12-31T15:38:16Z	evidence-liveness	run	f8a0f97	2e50665020d8b0c5	exit 0, 0.7 s	holds
+2026-12-31T15:38:17Z	evidence-liveness	sync	f8a0f97	2e50665020d8b0c5	Read the diff since the last sync: judge() now parses ok/healed, fails a summary that does not add up or carries a negative count, load_evidence refuses a stale summary (live) and a count above MAX_CALLS; model extended to 27,864 states with an independent arithmetic oracle; 7 seeded defects red (scripts/seed_red.py)	holds

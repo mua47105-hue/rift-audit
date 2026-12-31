@@ -1,0 +1,19 @@
+# green run: numbers — 2026-12-31T22:55:31+08:00 — git 5d5b021
+----------------------------------------------------------------------
+Ran 20 tests in 0.770s
+
+OK
+
+  real run: FAIL unanswered=[15, 18]
+
+# green run: properties
+model states visited: 3096 (expected 3096)
+  state           3096 checks
+  transition      3096 checks
+  precondition       3 checks
+  postcondition   3096 checks
+  invariant       3096 checks
+  liveness        3097 checks
+  sampled text    20000 cases (level sampled, seed 20261231)
+properties: 6 kinds, exhaustive over 3096 states, 20000 sampled texts
+PASS: every property holds on the model

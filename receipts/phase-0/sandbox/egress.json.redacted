@@ -1,0 +1,198 @@
+{
+ "routing": true,
+ "autoRotate": true,
+ "gatewayPort": 13430,
+ "active": {
+  "transport": "WARP built-in (WireGuard)",
+  "proxyUrl": "***",
+  "ip": "2a09:bac5:3982:2e1e::498:65",
+  "bucket": "v6:2a09:bac5:3982:2e1e::/64",
+  "since": 1798730838928
+ },
+ "buckets": {
+  "v4:104.28.247.68": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v6:2a09:bac5:3987:263c::/64": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v4:104.28.215.70": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v4:104.28.215.68": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v4:104.28.215.69": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v6:2a09:bac5:3984:2e1e::/64": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v6:2a09:bac5:3985:2e1e::/64": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v4:104.28.247.69": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v6:2a09:bac5:3982:263c::/64": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v4:104.28.247.70": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v6:2a09:bac5:3984:263c::/64": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v4:8.212.10.159": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v6:2a09:bac5:3984:2646::/64": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v6:2a09:bac1:31c0:0000::/64": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v4:47.57.242.119": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v6:2a09:bac5:3980:263c::/64": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v6:2a09:bac5:3987:2e1e::/64": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v6:2a09:bac1:31e0:0000::/64": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v6:2a09:bac5:3986:2e1e::/64": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  },
+  "v6:2a09:bac5:3983:2646::/64": {
+   "reason": "quota",
+   "until": 1798762500000,
+   "count": 1
+  }
+ },
+ "rotations": [
+  1798728354287,
+  1798728397282,
+  1798728503390,
+  1798728530780,
+  1798728578522,
+  1798728683517,
+  1798728995265,
+  1798729199920,
+  1798730064545,
+  1798730838928
+ ],
+ "history": [
+  {
+   "at": 1798728354287,
+   "transport": "WARP built-in (MASQUE)",
+   "ip": "104.28.215.68",
+   "bucket": "v4:104.28.215.68",
+   "ok": true
+  },
+  {
+   "at": 1798728397282,
+   "transport": "WARP built-in (MASQUE)",
+   "ip": "104.28.215.68",
+   "bucket": "v4:104.28.215.68",
+   "ok": true
+  },
+  {
+   "at": 1798728503390,
+   "transport": "WARP built-in (WireGuard)",
+   "ip": "2a09:bac5:3983:263c::3cf:c",
+   "bucket": "v6:2a09:bac5:3983:263c::/64",
+   "ok": true
+  },
+  {
+   "at": 1798728530780,
+   "transport": "Direct",
+   "ip": "8.212.10.159",
+   "bucket": "v4:8.212.10.159",
+   "ok": true
+  },
+  {
+   "at": 1798728578522,
+   "transport": "WARP built-in (WireGuard)",
+   "ip": "2a09:bac5:3982:2e1e::498:23",
+   "bucket": "v6:2a09:bac5:3982:2e1e::/64",
+   "ok": true
+  },
+  {
+   "at": 1798728683517,
+   "transport": "WARP built-in (WireGuard)",
+   "ip": "2a09:bac1:31e0::3cf:51",
+   "bucket": "v6:2a09:bac1:31e0:0000::/64",
+   "ok": true
+  },
+  {
+   "at": 1798728995265,
+   "transport": "WARP built-in (WireGuard)",
+   "ip": "2a09:bac5:3981:2e1e::498:6f",
+   "bucket": "v6:2a09:bac5:3981:2e1e::/64",
+   "ok": true
+  },
+  {
+   "at": 1798729199920,
+   "transport": "WARP built-in (WireGuard)",
+   "ip": "2a09:bac5:3981:2646::3d0:2e",
+   "bucket": "v6:2a09:bac5:3981:2646::/64",
+   "ok": true
+  },
+  {
+   "at": 1798730064545,
+   "transport": "WARP built-in (WireGuard)",
+   "ip": "2a09:bac5:3981:2e1e::498:40",
+   "bucket": "v6:2a09:bac5:3981:2e1e::/64",
+   "ok": true
+  },
+  {
+   "at": 1798730838928,
+   "transport": "WARP built-in (WireGuard)",
+   "ip": "2a09:bac5:3982:2e1e::498:65",
+   "bucket": "v6:2a09:bac5:3982:2e1e::/64",
+   "ok": true
+  }
+ ]
+}

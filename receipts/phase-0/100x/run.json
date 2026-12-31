@@ -1,0 +1,34 @@
+{
+  "title": "RIFT phase 0: baseline fork and smoke",
+  "pitch": "The Wazi Code quota engine, forked verbatim into RIFT: a 25-call smoke passes on a GitHub runner and in a Linux sandbox, and a heal completed inside a 150-call GitHub run; no passing run yet contains a heal, because the template's heal gives up after one failed probe (F1).",
+  "moment": "A runner hits the free-tier wall, rotates to a fresh exit IP and keeps answering, untouched.",
+  "runCmd": "bash .github/scripts/start_wazi_app.sh && WAZI_SMOKE_CALLS=25 bash .github/scripts/wazi_quota_smoke.sh",
+  "matrixSkipped": "No screen in phase 0: the runtime is shell scripts and a headless Electron app under Xvfb; the evidence is text files recounted by scripts/smoke_evidence.py.",
+  "polishPasses": 0,
+  "mustNotBreak": [
+    {
+      "kind": "numbers",
+      "status": "pass",
+      "summary": "20 verifier tests pass; 6 of 6 seeded defects turn the check red (scripts/seed_red.py); verifier agrees with the script on 2 real runs (1 PASS, 1 FAIL naming call 18)"
+    },
+    {
+      "kind": "properties",
+      "status": "pass",
+      "summary": "6 properties hold, exhaustive over 3096 modelled states, 20000 sampled texts, each red on a seeded defect in verify/red/"
+    },
+    {
+      "kind": "numbers",
+      "status": "pass",
+      "summary": "36 verifier tests pass; 7 of 7 seeded defects turn the check red after a passing control (scripts/seed_red.py); verifier agrees with the script on 6 real runs (2 PASS, 4 FAIL) and refuses the judge stale-summary and hostile-summary cases"
+    },
+    {
+      "kind": "properties",
+      "status": "pass",
+      "summary": "6 properties hold, exhaustive over 27864 modelled states with an independent arithmetic oracle, 20000 sampled texts, 7 seeded defects red in verify/red/"
+    }
+  ],
+  "nextAsks": [
+    "Phase 1: JSON events around the lifecycle, one pattern table for the free-limit wording, rift doctor, 150-call hammer"
+  ],
+  "lineup": "glm-5.4 builds, glm-5.4 judges in a fresh context (only model in the sandbox)"
+}

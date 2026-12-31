@@ -1,0 +1,8 @@
+# warm install (cache hit) 2026-12-31T23:42:28+08:00 git f8a0f97
+Wazi Code app 3.0.0 already installed (cache hit); skipping download+patch.
+installed opencode: opencode v3.0.0
+Wazi Code app install complete (engine + egress runtime).
+
+real	0m0.403s
+user	0m0.260s
+sys	0m0.209s

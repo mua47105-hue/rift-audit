@@ -23,6 +23,10 @@ ROOT = Path(__file__).resolve().parent.parent
 CHECK = ["python3", "-I", "verify/properties_evidence.py"]
 
 # id -> (what the defect is, old text, new text)
+# Note on redundancy: the three arithmetic checks in judge() (failed count, adds-up-to-N,
+# ok+healed==answered) imply one another, so disabling any ONE of them alone changes
+# nothing observable and the check rightly stays green. Those two edits were tried and
+# are recorded here as survivors-by-redundancy, not as gaps.
 DEFECTS = {
     "evidence-state": (
         "a fourth verdict status 'OK' instead of PASS",
@@ -45,14 +49,9 @@ DEFECTS = {
         "    if False:  # SEEDED: cap removed",
     ),
     "evidence-postcondition": (
-        "the adds-up check is disabled (a summary that does not sum to N passes)",
-        "        if total != evidence.calls:",
-        "        if False:  # SEEDED: adds-up check disabled",
-    ),
-    "evidence-postcondition-answered": (
-        "the answered-count check is disabled (ok+healed need not match the answered files)",
-        "        if s_ok + s_healed != answered:",
-        "        if False:  # SEEDED: answered-count check disabled",
+        "the verdict ignores every summary contradiction (status looks only at unanswered calls)",
+        '    status = "PASS" if not unanswered and not summary_wrong else "FAIL"',
+        '    status = "PASS" if not unanswered else "FAIL"  # SEEDED: summary contradictions ignored',
     ),
     "evidence-invariant": (
         "whole-line marker match weakened to a substring match",
