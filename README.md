@@ -14,9 +14,9 @@ engine and the egress, and orchestrates around it.
 > a 25-call smoke passes on a fresh GitHub runner IP and in a shared-IP sandbox, and a heal
 > completed inside a 150-call GitHub run (the wall hit at call 48, the app rotated, the same
 > call answered, 44 more calls followed). What is **not yet proven**: a run that ends PASS
-> *and* contains a heal. Every run with two or more wall hits ended FAIL because the
-> template's heal probes once after a bounce and gives up if that probe fails (finding F1,
-> seen on GitHub and in the sandbox). The exact tally and the other findings are in
+> *and* contains a heal. Upstream's 150/150 hammer ended **148/150, FAIL** here (one of three
+> wall hits healed): the template's heal probes once after a bounce and gives up if that
+> probe fails (finding F1, seen on GitHub and in the sandbox). The exact tally and the other findings are in
 > [docs/baseline.md](docs/baseline.md); the fix is the first phase-1 change. Later phases
 > add the bridge daemon, relay server and mobile app; the plan is [BRIEF.md](BRIEF.md).
 
@@ -66,8 +66,8 @@ burned (a shared sandbox after a few dozen calls), the default run fails, and it
 badly: the 240 s rotation wait is shorter than the app needs, the heal gives up, and the
 bounce that follows can leave the gateway refusing tunnels. After that every later call
 fails at 90–180 s each, nothing stops the run, and Ctrl-C is the only way out (findings F4
-then F6 in [docs/baseline.md](docs/baseline.md); four of four default sandbox runs failed
-this way or worse). Run the smoke on a fresh IP, or stop the run as soon as two calls in a
+then F6 in [docs/baseline.md](docs/baseline.md); four of four default sandbox runs ended
+FAIL, and one of them reached this cascade). Run the smoke on a fresh IP, or stop the run as soon as two calls in a
 row fail. These are the template's behaviour under exit-pool exhaustion, queued as the
 first phase-1 changes; they are not a sign that the install is broken.
 

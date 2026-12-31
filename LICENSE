@@ -25,7 +25,7 @@ Attribution and third-party notices
 ---------------------------------------------------------------------------
 
 The quota-engine runtime under .github/scripts/, .github/workflows/wazi-*,
-docs/01-06 and tasks/ is copied verbatim from
+docs/01-06, docs/runtime-README.md and tasks/ is copied verbatim from
 "wazi-code-actions-template" by ranigain2-web
 (https://github.com/ranigain2-web/wazi-code-actions-template, commit
 c909c57e8618ce2c5bdfd72fc54986c44d0bc195). That repository ships no license

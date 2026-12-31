@@ -1,8 +1,8 @@
 # Baseline — phase 0
 
 Every number names the run or the receipt it came from. **[O]** means read from a file kept
-in this repository; **[D]** means computed from observed values, with the method stated.
-Nothing here is a guess. The runtime is the upstream template byte for byte (`c909c57e`);
+in this repository; **[D]** means computed from observed values, with the method stated;
+**[N]** means read on the machine at the time and not kept as a file. Nothing here is a guess. The runtime is the upstream template byte for byte (`c909c57e`);
 the only non-default setting in any run is named in its row.
 
 Receipts live under `receipts/phase-0/`: `github/run-<id>/` for GitHub runs,
@@ -17,7 +17,7 @@ whole).
 |---|---|---|
 | Machine | GitHub-hosted `ubuntu-latest` | 2 vCPU, 8 GB, Debian 13, no sudo |
 | Egress | runner IP, direct until rotation | shared IP `8.212.10.159` (HK) direct, then WARP exits |
-| Runs | `52984100967` (25 calls), `52991386476` (150 calls) | runs 1, 2, 3 (builder) and 4 (the round-1 judge) |
+| Runs | `52984100967` (25 calls), `52991386476` (150 calls), `52994357511` (agent task) | runs 1, 2, 3 (builder), 4 (round-1 judge) and 5 (round-2 judge, stopped) |
 
 ## Install (`install_wazi_cli.sh`)
 
@@ -29,7 +29,7 @@ whole).
 | SHA-256 gate | OK [O] | OK [O] | logs |
 | Patches applied / Windows paths remaining | 10 / 0 [O] | 10 / 0 [O] | `sandbox/install.log` |
 | Version gate | `opencode v3.0.0` [O] | `opencode v3.0.0` [O] | `sandbox/install.log` |
-| Installed size | not measured | 778 MB [O] | `du`, not kept as a file |
+| Installed size | not measured | 778 MB [N] | `du -sh ~/wazi/app`, run once; the round-2 judge's `cold-install.log` in `run-5-judge/` records 780 MB from a clean install |
 
 ## App start (`start_wazi_app.sh start`)
 
@@ -56,7 +56,7 @@ count: the wall hit, the heal verified, the same call answered.
 | run 1 | sandbox, 25 calls, defaults | 25 | 22 | 2 | 1 | 3 | 0 → 6 | see below | 462 s [O] | FAIL | FAIL, call 18 [O] |
 | run 2 | sandbox, 25 calls, defaults | 25 | 23 | 0 | 2 | 1 | 6 → 8 | — | 483 s [O] | FAIL | FAIL, calls 15 and 16 [O] |
 | run 4 (judge, round 1) | sandbox, 25 calls, defaults | 25 | 24 | 0 | 1 | 1 | 9 → 10 | — | 512 s [O] | FAIL | FAIL, call 7 [O] |
-| run 5 (judge, round 2) | sandbox, 25 calls, defaults, stopped by hand after 12 calls | 12 | 5 | 0 | 7 | 2 | 10 → 1 (rolling window) | — | about 22 min [O] | no summary (stopped) | UNVERIFIED (no summary); 7 call files lack their marker [O] |
+| run 5 (judge, round 2) | sandbox, 25 calls, defaults, stopped by hand after 12 calls | 12 | 5 | 0 | 7 | 2 | 10 → 1 (rolling window) | — | about 22 min [O] | no summary (stopped) | UNVERIFIED (no summary); 8 of 13 call files lack their marker (call 13 was cut off mid-call) [O] |
 
 Each recount is `python3 scripts/smoke_evidence.py <receipt> --archived`; the receipt's
 `evidence-verdict.json` holds the result. The "Rotations during run" column is the script's
@@ -71,8 +71,8 @@ below the ~100 the brief quotes for lighter calls. After the heal, calls 49–92
 one WARP exit (44 calls) before call 93 hit the wall again [O].
 
 **Per-call cadence [D].** GitHub, 25 calls: 74 s / 25 = 3.0 s per call. Sandbox, warm and
-direct: run 2's calls 1–14 finished between 22:52:31 and 22:53:09 [O] (output-file mtimes
-in the live folder, not kept) = 38 s / 13 intervals = 2.9 s per call.
+direct: run 2's calls 1–14 finished between 22:52:31 and 22:53:09 [N] (output-file mtimes
+in the live folder, read once and not kept) = 38 s / 13 intervals = 2.9 s per call.
 
 **Exit IPs per run [O].** The script's `exit_ips_seen` line is the app's cumulative
 history, not the run's own exits, so it is not used here. Per run, from the `[wazi-app]`
@@ -132,7 +132,7 @@ template file; all are phase-1 work items (`.100x/decisions.tsv`, the `pivot` ro
 | F2 | A non-quota transient on the call right after a rotation is not retried: only the free-limit verdict triggers a heal. | `ERR_PROXY_TUNNEL: Proxy refused to open a tunnel: 502 Bad Gateway` → `FAILED (verdict=3)` | sandbox run 2 call 16 |
 | F3 | After a bounce with every candidate burned, the loopback gateway (`:13430`) resets connections (`http_code 000` in 2 ms [O]) while the engine's own port still answers, so `wait_for_service` passes and every engine request then fails. The app logs `egress health rotation fell back to usage reset without starting { status: 'missing' }`. | gateway `000`; engine probes timing out at 120 s [O] | manual bounce in the sandbox at 23:02; recovered by itself at 23:14:18 (about 12 min) |
 | F4 | The default rotation wait (`WAZI_ROTATION_WAIT_S=240`) can be shorter than the app's time to a fresh exit under heavy burn, so `do_heal` gives up waiting and bounces into F3. | `no new egress rotation observed within 240s`, then a probe that times out (`exit 124`) | sandbox run 4 call 7 |
-| F6 | F4 then F3 inside the smoke itself: one heal that times out waiting for a rotation bounces the app into a state where the gateway refuses tunnels, and every later call then fails at 90–180 s each. Nothing stops the run; Ctrl-C is the only stop. | `no new egress rotation observed within 240s`, `probe failed (exit 124)`, then call after call with `ERR_PROXY_TUNNEL … 502 Bad Gateway` | sandbox run 5: calls 7, 8, 9, 10 and 12 after call 6's failed heal; the round-1 judge's run 4 reached the same state |
+| F6 | F4 then F3 inside the smoke itself: one heal that times out waiting for a rotation bounces the app into a state where the gateway refuses tunnels, and every later call then fails at 90–180 s each. Nothing stops the run; Ctrl-C is the only stop. | `no new egress rotation observed within 240s`, `probe failed (exit 124)`, then call after call with `ERR_PROXY_TUNNEL … 502 Bad Gateway` | sandbox run 5: calls 7, 8, 9, 10 and 12 after call 6's failed heal (runs 1, 2 and 4 did not reach it: each had one or two failed calls and the rest answered) |
 | F5 | Nothing stops two smokes from writing the same evidence folder, and an interrupted run leaves the previous run's `summary.txt` beside new call files. | a summary older than the call files beside it | found by the round-1 judge; the verifier now refuses it (`--archived` opts out for copies) |
 
 **Cost of a failed call under exhaustion [D].** Sandbox run 4 spent 512 s on 25 calls of
@@ -162,6 +162,7 @@ not run.
 
 - A run that ends PASS **and** contains a heal. The two PASS runs never hit the wall;
   every run with two or more wall hits ended FAIL because of F1.
-- Exact per-heal wall time; the table above is derived.
+- Exact per-heal wall time in the sandbox (the GitHub heal times above are measured from
+  the kept log; the sandbox ones are derived).
 - Any RIFT code of its own beyond the evidence verifier: the bridge, relay and mobile app
   are later phases.

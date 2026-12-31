@@ -1,25 +1,15 @@
 {
   "title": "RIFT phase 0: baseline fork and smoke",
-  "pitch": "The Wazi Code quota engine, forked verbatim into RIFT: a 25-call smoke passes on a GitHub runner and in a Linux sandbox; upstream's 150/150 hammer ended 148/150 FAIL here (one of three wall hits healed) because the template's heal gives up after one failed probe (F1).",
+  "pitch": "The Wazi Code quota engine forked verbatim into RIFT: 25-call smokes pass on GitHub and in a sandbox; upstream's 150/150 hammer ended 148/150 FAIL here (one of three heals). Every verdict is recounted from raw evidence.",
   "moment": "A runner hits the free-tier wall, rotates to a fresh exit IP and keeps answering, untouched.",
   "runCmd": "bash .github/scripts/start_wazi_app.sh && WAZI_SMOKE_CALLS=25 bash .github/scripts/wazi_quota_smoke.sh",
   "matrixSkipped": "No screen in phase 0: the runtime is shell scripts and a headless Electron app under Xvfb; the evidence is text files recounted by scripts/smoke_evidence.py.",
-  "polishPasses": 0,
+  "polishPasses": 1,
   "mustNotBreak": [
     {
       "kind": "numbers",
       "status": "pass",
-      "summary": "20 verifier tests pass; 6 of 6 seeded defects turn the check red (scripts/seed_red.py); verifier agrees with the script on 2 real runs (1 PASS, 1 FAIL naming call 18)"
-    },
-    {
-      "kind": "properties",
-      "status": "pass",
-      "summary": "6 properties hold, exhaustive over 3096 modelled states, 20000 sampled texts, each red on a seeded defect in verify/red/"
-    },
-    {
-      "kind": "numbers",
-      "status": "pass",
-      "summary": "36 verifier tests pass; 7 of 7 seeded defects turn the check red after a passing control (scripts/seed_red.py); verifier agrees with the script on 6 real runs (2 PASS, 4 FAIL) and refuses the judge stale-summary and hostile-summary cases"
+      "summary": "41 verifier tests pass; 7 of 7 seeded defects turn the check red after a passing control (scripts/seed_red.py); the verifier agrees with the script on 7 real runs (2 PASS, 4 FAIL, 1 stopped = UNVERIFIED) and refuses the judges stale-summary and hostile-summary cases"
     },
     {
       "kind": "properties",
@@ -34,8 +24,40 @@
   "review": {
     "status": "reviewed",
     "model": "glm-5.4",
-    "note": "Two rounds by a fresh-context judge of the only model in this sandbox (a labeled self-review). Round 1: 17 findings; round 2: 8; all accepted and addressed. No third look at the round-2 fixes."
+    "note": "Three looks by a fresh-context judge of the only model in this sandbox (a labeled self-review). Round 1: 17 findings; round 2: 8; round 3 (fix verification only): 3 of 8 round-2 fixes were incomplete, all text, corrected and grep-verified without a fourth look."
   },
   "verdict": "ship",
-  "verdictWhy": "Both environment gates pass with kept, independently recounted evidence and the template is byte-identical to upstream. The product's moment, a passing run that contains a heal, is not yet proven and the README says so; the template defect behind it (F1) is the first phase-1 change."
+  "verdictWhy": "Both environment gates pass with kept, independently recounted evidence and the template is byte-identical to upstream. The product's moment, a passing run that contains a heal, is not yet proven and the README says so; the template defect behind it (F1) is the first phase-1 change.",
+  "hero": ".100x/shots/final/desktop-1440x900-1x__initial.png",
+  "tryFirst": [
+    "Recount a kept run: python3 scripts/smoke_evidence.py receipts/phase-0/github/run-52984100967 --archived",
+    "See a red: python3 -I scripts/seed_red.py (control first, then 7 planted defects)"
+  ],
+  "id": "5a87746ee5",
+  "path": "/home/z/projects/draft-d1253ea1-e9ca-4909-bad3-cd73d6a23c9f/rift",
+  "heroRel": ".100x/hero.png",
+  "startedAt": "2026-12-31T14:47:17Z",
+  "finishedAt": "2026-12-31T16:34:39.264Z",
+  "matrix": {
+    "label": "final",
+    "matrix": "standard",
+    "totals": {
+      "broken": 0,
+      "weak": 0,
+      "info": 0
+    },
+    "viewports": 6,
+    "states": 6,
+    "examined": 66
+  },
+  "asks": {
+    "total": 10,
+    "closed": 10,
+    "dropped": 0
+  },
+  "decisions": 12,
+  "tags": [
+    "100x/polish-1"
+  ],
+  "work": null
 }
