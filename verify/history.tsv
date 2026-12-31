@@ -1,0 +1,13 @@
+ts	id	event	commit	hash	note	result
+2026-12-31T14:53:49Z	evidence-state	add	16f98c9	078b6acb895ee3e9	A run is calls 1..N (N>=1), each with an output text or no file; a verdict status is PASS, FAIL or UNVERIFIED and nothing else.	unchecked
+2026-12-31T14:53:49Z	evidence-transition	add	16f98c9	078b6acb895ee3e9	judge(evidence) returns a Verdict with a status in {PASS, FAIL, UNVERIFIED} and at least one reason for every evidence whose outputs are keyed 1..N.	unchecked
+2026-12-31T14:53:49Z	evidence-precondition	add	16f98c9	078b6acb895ee3e9	load_evidence refuses a folder with no summary, a summary with no whole call count, and a count below 1, each by returning no Evidence.	unchecked
+2026-12-31T14:53:50Z	evidence-postcondition	add	16f98c9	078b6acb895ee3e9	PASS only when no call is unanswered and the summary agrees; FAIL when a call is unanswered or the summary disagrees; UNVERIFIED only when an output file is missing.	unchecked
+2026-12-31T14:53:50Z	evidence-invariant	add	16f98c9	078b6acb895ee3e9	unanswered is a sorted subset of 1..N, answered plus unanswered equals N, and any call the verifier accepts also passes the smoke script's substring rule.	unchecked
+2026-12-31T14:53:50Z	evidence-liveness	add	16f98c9	078b6acb895ee3e9	judge() returns for every modelled state and call_answered() matches a marker placed inside the 2 MB cap, under the assumption that inputs are finite.	unchecked
+2026-12-31T14:53:57Z	evidence-state	run	16f98c9	078b6acb895ee3e9	exit 0, 0.3 s	holds
+2026-12-31T14:53:58Z	evidence-transition	run	16f98c9	078b6acb895ee3e9	exit 0, 0.3 s	holds
+2026-12-31T14:53:58Z	evidence-precondition	run	16f98c9	078b6acb895ee3e9	exit 0, 0.3 s	holds
+2026-12-31T14:53:58Z	evidence-postcondition	run	16f98c9	078b6acb895ee3e9	exit 0, 0.3 s	holds
+2026-12-31T14:53:59Z	evidence-invariant	run	16f98c9	078b6acb895ee3e9	exit 0, 0.3 s	holds
+2026-12-31T14:53:59Z	evidence-liveness	run	16f98c9	078b6acb895ee3e9	exit 0, 0.3 s	holds

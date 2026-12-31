@@ -1,0 +1,81 @@
+name: CI
+
+# Runs on every push and pull request. Fast checks only; nothing here starts
+# the Wazi app (the two wazi-* workflows do that, on dispatch, under their own
+# concurrency groups).
+#   1. every shell script parses (bash -n)
+#   2. every workflow is valid YAML
+#   3. the CLI patcher unit tests pass (3 tests, synthetic binary)
+#   4. the smoke-evidence verifier tests pass (control, planted case, honest limit)
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install YAML parser
+        run: python3 -m pip install --quiet pyyaml
+
+      - name: Shell scripts parse
+        run: |
+          set -euo pipefail
+          fail=0
+          while IFS= read -r -d '' f; do
+            if bash -n "$f"; then echo "ok   $f"; else echo "FAIL $f"; fail=1; fi
+          done < <(git ls-files -z '*.sh' '.githooks/*')
+          exit $fail
+
+      - name: Workflows are valid YAML
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import sys, pathlib, yaml
+          bad = 0
+          for path in sorted(pathlib.Path(".github/workflows").glob("*.y*ml")):
+              try:
+                  doc = yaml.safe_load(path.read_text())
+                  assert isinstance(doc, dict) and "jobs" in doc, "no jobs"
+                  print(f"ok   {path}")
+              except Exception as exc:
+                  print(f"FAIL {path}: {exc}"); bad += 1
+          sys.exit(1 if bad else 0)
+          PY
+
+      - name: Patcher unit tests
+        run: python3 .github/scripts/test_wazi_patch_cli.py -v
+
+      - name: Smoke-evidence verifier tests
+        run: python3 -I scripts/test_smoke_evidence.py -v
+
+      - name: Verifier refuses a planted false PASS
+        # The one thing that must not break, checked in CI: a run whose summary
+        # says PASS while a call's output lacks its marker must exit 1.
+        run: |
+          set -euo pipefail
+          d="$(mktemp -d)"
+          for i in $(seq 1 5); do printf 'SMOKE-%s\n' "$i" > "$d/call_$i.out"; done
+          printf 'calls_ok: 5/5\ncalls_failed: 0\nVERDICT: PASS\n' > "$d/summary.txt"
+          python3 -I scripts/smoke_evidence.py "$d" >/dev/null && echo "control: green on clean evidence"
+          printf 'SMOKE-2\n' > "$d/call_4.out"
+          if python3 -I scripts/smoke_evidence.py "$d" >/dev/null; then
+            echo "::error::verifier accepted a planted false PASS"; exit 1
+          fi
+          echo "planted case: verifier went red as required"
