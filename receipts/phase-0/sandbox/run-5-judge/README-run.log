@@ -1,0 +1,43 @@
+start 2026-12-31T23:59:47+08:00
+Wazi Code app 3.0.0 already installed (cache hit); skipping download+patch.
+installed opencode: opencode v3.0.0
+Wazi Code app install complete (engine + egress runtime).
+
+real	0m0.433s
+user	0m0.278s
+sys	0m0.220s
+install exit=0
+[wazi-app] app already running; verifying egress and engine.
+[wazi-app] engine probe passed (pass 1); routing=True autoRotate=True rotations=10 active_transport=WARP built-in (WireGuard) exit_ip=2a09:bac5:3982:2e1e::498:65
+=== Wazi quota smoke: 25 attached calls on opencode/deepseek-v4.1-flash-free#high ===
+call   1/25: ok
+call   2/25: ok
+call   3/25: ok
+call   4/25: ok
+call   5/25: ok
+call   6/25: free-tier window hit — app self-heal engaged
+[wazi-app] ::warning:: no new egress rotation observed within 240s.
+[wazi-app] no rotation observed; bouncing anyway to re-bind the engine.
+[wazi-app] bouncing the Wazi app (engine re-binds through the active exit)...
+[wazi-app] app launched on display :99 (log: /tmp/wazi-app.log).
+[wazi-app] probe failed (exit 124); last lines:
+[wazi-app] ::warning:: heal completed but the probe did not pass (verdict=3); routing=True autoRotate=True rotations=2 active_transport=WARP built-in (WireGuard) exit_ip=2a09:bac5:3982:2e1e::498:65
+call   6/25: FAILED (verdict=2)
+call_7 exited 1 without its marker:
+call   7/25: FAILED (verdict=3)
+call_8 exited 1 without its marker:
+call   8/25: FAILED (verdict=3)
+call_9 exited 1 without its marker:
+call   9/25: FAILED (verdict=3)
+call_10 exited 1 without its marker:
+call  10/25: FAILED (verdict=3)
+call  11/25: free-tier window hit — app self-heal engaged
+[wazi-app] ::warning:: no new egress rotation observed within 240s.
+[wazi-app] no rotation observed; bouncing anyway to re-bind the engine.
+[wazi-app] bouncing the Wazi app (engine re-binds through the active exit)...
+[wazi-app] app launched on display :99 (log: /tmp/wazi-app.log).
+[wazi-app] probe failed (exit 124); last lines:
+[wazi-app] ::warning:: heal completed but the probe did not pass (verdict=3); routing=True autoRotate=True rotations=1 active_transport=WARP built-in (WireGuard) exit_ip=2a09:bac5:3982:2e1e::498:65
+call  11/25: FAILED (verdict=2)
+call_12 exited 1 without its marker:
+call  12/25: FAILED (verdict=3)

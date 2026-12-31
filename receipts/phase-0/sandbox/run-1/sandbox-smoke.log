@@ -1,0 +1,70 @@
+=== SANDBOX START 2026-12-31T22:43:53+08:00 ===
+[wazi-app] app launched on display :99 (log: /tmp/wazi-app.log).
+[wazi-app] engine probe passed (pass 1); routing=True autoRotate=True rotations=0 active_transport=direct exit_ip=-
+
+real	0m12.936s
+user	0m0.509s
+sys	0m0.516s
+START_EXIT=0
+app_process: running
+xvfb_:99: running
+service_url: http://127.0.0.1:49374
+service_alive: yes
+egress: routing=True autoRotate=True rotations=0 active_transport=direct exit_ip=-
+=== SMOKE calls=25 2026-12-31T22:44:06+08:00 ===
+=== Wazi quota smoke: 25 attached calls on opencode/deepseek-v4.1-flash-free#high ===
+call   1/25: free-tier window hit — app self-heal engaged
+[wazi-app] rotation completed (count 0 -> 1).
+[wazi-app] bouncing the Wazi app (engine re-binds through the active exit)...
+[wazi-app] app launched on display :99 (log: /tmp/wazi-app.log).
+[wazi-app] heal verified; routing=True autoRotate=True rotations=2 active_transport=WARP built-in (MASQUE) exit_ip=104.28.215.68
+call   1/25: healed (fresh exit)
+call   2/25: ok
+call   3/25: ok
+call   4/25: ok
+call   5/25: ok
+call   6/25: ok
+call   7/25: ok
+call   8/25: ok
+call   9/25: ok
+call  10/25: ok
+call  11/25: ok
+call  12/25: ok
+call  13/25: ok
+call  14/25: ok
+call  15/25: ok
+call  16/25: ok
+call  17/25: free-tier window hit — app self-heal engaged
+[wazi-app] rotation completed (count 2 -> 3).
+[wazi-app] bouncing the Wazi app (engine re-binds through the active exit)...
+[wazi-app] app launched on display :99 (log: /tmp/wazi-app.log).
+[wazi-app] heal verified; routing=True autoRotate=True rotations=4 active_transport=Direct exit_ip=8.212.10.159
+call  17/25: healed (fresh exit)
+call  18/25: free-tier window hit — app self-heal engaged
+[wazi-app] rotation completed (count 4 -> 5).
+[wazi-app] bouncing the Wazi app (engine re-binds through the active exit)...
+[wazi-app] app launched on display :99 (log: /tmp/wazi-app.log).
+[wazi-app] probe failed (exit 1); last lines:
+[wazi-app] ::warning:: heal completed but the probe did not pass (verdict=3); routing=True autoRotate=True rotations=5 active_transport=WARP built-in (WireGuard) exit_ip=2a09:bac5:3982:2e1e::498:23
+call  18/25: FAILED (verdict=2)
+call  19/25: ok
+call  20/25: ok
+call  21/25: ok
+call  22/25: ok
+call  23/25: ok
+call  24/25: ok
+call  25/25: ok
+=== Wazi quota smoke summary ===
+calls_ok: 22/25
+calls_healed_after_rotation: 2
+calls_failed: 1
+app_rotations_during_run: 0 -> 6
+exit_ips_seen: 104.28.215.68 2a09:bac5:3983:263c::3cf:c 8.212.10.159 2a09:bac5:3982:2e1e::498:23 2a09:bac1:31e0::3cf:51
+elapsed_s: 462
+VERDICT: FAIL — 1 call(s) failed even after app self-healing.
+
+real	7m41.978s
+user	0m6.854s
+sys	0m1.918s
+SMOKE_EXIT=1
+=== END 2026-12-31T22:51:48+08:00 ===

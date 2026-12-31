@@ -1,0 +1,11 @@
+{
+  "smoke_dir": "receipts/phase-0/sandbox/run-4-judge",
+  "archived": true,
+  "status": "FAIL",
+  "unanswered": [
+    7
+  ],
+  "reasons": [
+    "call 7 did not answer with a whole line 'SMOKE-7'"
+  ]
+}

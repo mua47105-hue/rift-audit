@@ -1,0 +1,61 @@
+=== SANDBOX RUN 2 START 2026-12-31T22:52:24+08:00 ===
+[wazi-app] app already running; verifying egress and engine.
+[wazi-app] engine probe passed (pass 1); routing=True autoRotate=True rotations=6 active_transport=WARP built-in (WireGuard) exit_ip=2a09:bac1:31e0::3cf:51
+
+real	0m3.476s
+user	0m0.309s
+sys	0m0.067s
+START_EXIT=0
+app_process: running
+xvfb_:99: running
+service_url: http://127.0.0.1:49374
+service_alive: yes
+egress: routing=True autoRotate=True rotations=6 active_transport=WARP built-in (WireGuard) exit_ip=2a09:bac1:31e0::3cf:51
+=== SMOKE calls=25 2026-12-31T22:52:28+08:00 ===
+=== Wazi quota smoke: 25 attached calls on opencode/deepseek-v4.1-flash-free#high ===
+call   1/25: ok
+call   2/25: ok
+call   3/25: ok
+call   4/25: ok
+call   5/25: ok
+call   6/25: ok
+call   7/25: ok
+call   8/25: ok
+call   9/25: ok
+call  10/25: ok
+call  11/25: ok
+call  12/25: ok
+call  13/25: ok
+call  14/25: ok
+call  15/25: free-tier window hit — app self-heal engaged
+[wazi-app] rotation completed (count 6 -> 7).
+[wazi-app] bouncing the Wazi app (engine re-binds through the active exit)...
+[wazi-app] app launched on display :99 (log: /tmp/wazi-app.log).
+[wazi-app] probe failed (exit 1); last lines:
+[wazi-app] ::warning:: heal completed but the probe did not pass (verdict=3); routing=True autoRotate=True rotations=7 active_transport=WARP built-in (WireGuard) exit_ip=2a09:bac5:3981:2e1e::498:6f
+call  15/25: FAILED (verdict=2)
+call_16 exited 1 without its marker:
+call  16/25: FAILED (verdict=3)
+call  17/25: ok
+call  18/25: ok
+call  19/25: ok
+call  20/25: ok
+call  21/25: ok
+call  22/25: ok
+call  23/25: ok
+call  24/25: ok
+call  25/25: ok
+=== Wazi quota smoke summary ===
+calls_ok: 23/25
+calls_healed_after_rotation: 0
+calls_failed: 2
+app_rotations_during_run: 6 -> 8
+exit_ips_seen: 104.28.215.68 2a09:bac5:3983:263c::3cf:c 8.212.10.159 2a09:bac5:3982:2e1e::498:23 2a09:bac1:31e0::3cf:51 2a09:bac5:3981:2e1e::498:6f 2a09:bac5:3981:2646::3d0:2e
+elapsed_s: 483
+VERDICT: FAIL — 2 call(s) failed even after app self-healing.
+
+real	8m3.489s
+user	0m5.483s
+sys	0m1.359s
+SMOKE_EXIT=1
+=== END 2026-12-31T23:00:31+08:00 ===

@@ -42,4 +42,4 @@ tasks/example-task.md
 |---|---|---|---|
 | (import) | `README.md` | moved to `docs/runtime-README.md` | root README describes RIFT; the template's own README is kept intact |
 | (import) | `.gitignore` | appended RIFT ignores | `.100x/` run state, local scratch |
-| 0 | — | none | Phase 0 wires both workflows **unchanged** |
+| 0 | — | none | Phase 0 wires both workflows **unchanged**. Note: the import commit (`16f98c9`) named the upstream commit but not the missing upstream license; that note is in the license commit (`5d5b021`), in `LICENSE` and here, because pushed history is not rewritten. |

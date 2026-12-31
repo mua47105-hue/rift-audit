@@ -1,0 +1,8 @@
+{
+  "smoke_dir": "/tmp/wazi-smoke",
+  "status": "PASS",
+  "unanswered": [],
+  "reasons": [
+    "all 25 calls answered with their own marker"
+  ]
+}

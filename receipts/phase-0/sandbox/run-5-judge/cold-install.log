@@ -1,0 +1,25 @@
+cold install in isolated HOME: 2027-01-01T00:06:02+08:00
+/usr/bin/npm
+Downloading Wazi Code 3.0.0 Linux tarball (~347MB)...
+/tmp/judge-r2/home/wazi/wazi-download.tar.gz: OK
+photon wasm installed.
+lib: raw=1 js=1
+http.js: raw=1 js=1
+photon-node: raw=1 js=1
+lib: raw=1 js=1
+index.js: raw=1 js=1
+remaining focuscode-main: 0 (total replacements: 10)
+patched /tmp/judge-r2/home/wazi/app/wazicode-linux-x64/resources/opencode-cli
+installed opencode: opencode v3.0.0
+Wazi Code app install complete (engine + egress runtime).
+
+real	0m24.286s
+user	0m7.387s
+sys	0m4.707s
+exit=0
+end 2027-01-01T00:06:26+08:00
+780M	/tmp/judge-r2/home/wazi
+total 251508
+drwxrwxr-x 2 z z      4096 Jan  1 00:06 .
+drwxrwxr-x 5 z z      4096 Jan  1 00:06 ..
+-rwxr-xr-x 1 z z 257534128 Jan  1 00:06 opencode

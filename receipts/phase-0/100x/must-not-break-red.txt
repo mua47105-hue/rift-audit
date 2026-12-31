@@ -1,0 +1,8 @@
+# red run: numbers — planted defect via scripts/seed_red.py (invariant: substring match)
+# red run for evidence-invariant, seeded by scripts/seed_red.py from 5d5b021
+# defect: whole-line marker match weakened to a substring match
+# command (in a git-archive copy): python3 -I verify/properties_evidence.py
+# exit: 1
+  postcondition   3096 checks
+  invariant       3096 checks
+FAIL (1452):
