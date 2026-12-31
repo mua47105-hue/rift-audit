@@ -24,7 +24,40 @@
   "review": {
     "status": "reviewed",
     "model": "glm-5.4",
-    "note": "Three looks by a fresh-context judge of the only model in this sandbox (a labeled self-review). Round 1: 17 findings; round 2: 8; round 3 (fix verification only): 3 of 8 round-2 fixes were incomplete, all text, corrected and grep-verified without a fourth look."
+    "note": "Three looks by a fresh-context judge of the only model in this sandbox (a labeled self-review). Round 1: 17 findings; round 2: 8; round 3 (fix verification only): 3 of 8 round-2 fixes were incomplete, all text, corrected and grep-verified without a fourth look.",
+    "flags": 25,
+    "fixed": 25,
+    "rejected": 0,
+    "deferred": 0,
+    "severities": {
+      "blocker": 1,
+      "major": 7,
+      "minor": 13,
+      "nit": 4
+    },
+    "rounds": {
+      "held": 2,
+      "planned": 2,
+      "lenses": [
+        "whether it is ready to ship",
+        "whether it is ready to ship"
+      ],
+      "lastReady": false,
+      "why": [
+        {
+          "title": "The result phase 0 was told to reproduce did not reproduce, and no document says so in one line",
+          "state": "fixed"
+        },
+        {
+          "title": "The README's failure paragraph is wrong for the state a burned sandbox enters: after one failed heal, every later call fails and the run drags on",
+          "state": "fixed"
+        },
+        {
+          "title": "main is still the bare import, and there is no tag",
+          "state": "fixed"
+        }
+      ]
+    }
   },
   "verdict": "ship",
   "verdictWhy": "Both environment gates pass with kept, independently recounted evidence and the template is byte-identical to upstream. The product's moment, a passing run that contains a heal, is not yet proven and the README says so; the template defect behind it (F1) is the first phase-1 change.",
@@ -37,7 +70,7 @@
   "path": "/home/z/projects/draft-d1253ea1-e9ca-4909-bad3-cd73d6a23c9f/rift",
   "heroRel": ".100x/hero.png",
   "startedAt": "2026-12-31T14:47:17Z",
-  "finishedAt": "2026-12-31T16:34:39.264Z",
+  "finishedAt": "2026-12-31T16:41:47.924Z",
   "matrix": {
     "label": "final",
     "matrix": "standard",
@@ -55,7 +88,7 @@
     "closed": 10,
     "dropped": 0
   },
-  "decisions": 12,
+  "decisions": 13,
   "tags": [
     "100x/polish-1"
   ],
