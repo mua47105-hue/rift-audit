@@ -1,0 +1,41 @@
+=== SMOKE RUN 3 calls=25 WAZI_ROTATION_WAIT_S=900 2026-12-31T23:14:58+08:00 ===
+=== Wazi quota smoke: 25 attached calls on opencode/deepseek-v4.1-flash-free#high ===
+call   1/25: ok
+call   2/25: ok
+call   3/25: ok
+call   4/25: ok
+call   5/25: ok
+call   6/25: ok
+call   7/25: ok
+call   8/25: ok
+call   9/25: ok
+call  10/25: ok
+call  11/25: ok
+call  12/25: ok
+call  13/25: ok
+call  14/25: ok
+call  15/25: ok
+call  16/25: ok
+call  17/25: ok
+call  18/25: ok
+call  19/25: ok
+call  20/25: ok
+call  21/25: ok
+call  22/25: ok
+call  23/25: ok
+call  24/25: ok
+call  25/25: ok
+=== Wazi quota smoke summary ===
+calls_ok: 25/25
+calls_healed_after_rotation: 0
+calls_failed: 0
+app_rotations_during_run: 9 -> 9
+exit_ips_seen: 104.28.215.68 2a09:bac5:3983:263c::3cf:c 8.212.10.159 2a09:bac5:3982:2e1e::498:23 2a09:bac1:31e0::3cf:51 2a09:bac5:3981:2e1e::498:6f 2a09:bac5:3981:2646::3d0:2e 2a09:bac5:3981:2e1e::498:40
+elapsed_s: 83
+VERDICT: PASS — every call answered; quota never stopped the workload.
+
+real	1m23.833s
+user	0m3.967s
+sys	0m0.842s
+SMOKE_EXIT=0
+=== END 2026-12-31T23:16:21+08:00 ===
