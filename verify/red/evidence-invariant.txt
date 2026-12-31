@@ -1,0 +1,34 @@
+# red run for evidence-invariant, seeded by scripts/seed_red.py from 5d5b021
+# defect: whole-line marker match weakened to a substring match
+# command (in a git-archive copy): python3 -I verify/properties_evidence.py
+# exit: 1
+model states visited: 3096 (expected 3096)
+  state           3096 checks
+  transition      3096 checks
+  precondition       3 checks
+  postcondition   3096 checks
+  invariant       3096 checks
+  liveness        3097 checks
+  sampled text    20000 cases (level sampled, seed 20261231)
+properties: 6 kinds, exhaustive over 3096 states, 20000 sampled texts
+FAIL (1452):
+  invariant: call_answered disagrees with its own definition on 'SMOKE-1 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-1 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-1 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-1 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-1 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-1 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-1 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-1 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-1 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-1 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-1 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-1 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-2 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-2 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-2 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-2 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-2 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-2 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-2 is my answer\n'
+  invariant: call_answered disagrees with its own definition on 'SMOKE-2 is my answer\n'

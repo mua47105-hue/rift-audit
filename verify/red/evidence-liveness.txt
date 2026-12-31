@@ -1,0 +1,34 @@
+# red run for evidence-liveness, seeded by scripts/seed_red.py from 5d5b021
+# defect: judge() raises instead of returning on a missing output file
+# command (in a git-archive copy): python3 -I verify/properties_evidence.py
+# exit: 1
+model states visited: 3096 (expected 3096)
+  state           3096 checks
+  transition      3096 checks
+  precondition       3 checks
+  postcondition   1860 checks
+  invariant       1860 checks
+  liveness        3097 checks
+  sampled text    20000 cases (level sampled, seed 20261231)
+properties: 6 kinds, exhaustive over 3096 states, 20000 sampled texts
+FAIL (1236):
+  liveness: judge raised RuntimeError on calls=1 outputs={1: None} verdict=PASS failed=0
+  liveness: judge raised RuntimeError on calls=1 outputs={1: None} verdict=PASS failed=1
+  liveness: judge raised RuntimeError on calls=1 outputs={1: None} verdict=PASS failed=2
+  liveness: judge raised RuntimeError on calls=1 outputs={1: None} verdict=PASS failed=None
+  liveness: judge raised RuntimeError on calls=1 outputs={1: None} verdict=FAIL failed=0
+  liveness: judge raised RuntimeError on calls=1 outputs={1: None} verdict=FAIL failed=1
+  liveness: judge raised RuntimeError on calls=1 outputs={1: None} verdict=FAIL failed=2
+  liveness: judge raised RuntimeError on calls=1 outputs={1: None} verdict=FAIL failed=None
+  liveness: judge raised RuntimeError on calls=1 outputs={1: None} verdict=None failed=0
+  liveness: judge raised RuntimeError on calls=1 outputs={1: None} verdict=None failed=1
+  liveness: judge raised RuntimeError on calls=1 outputs={1: None} verdict=None failed=2
+  liveness: judge raised RuntimeError on calls=1 outputs={1: None} verdict=None failed=None
+  liveness: judge raised RuntimeError on calls=2 outputs={1: 'SMOKE-1\n', 2: None} verdict=PASS failed=0
+  liveness: judge raised RuntimeError on calls=2 outputs={1: 'SMOKE-1\n', 2: None} verdict=PASS failed=1
+  liveness: judge raised RuntimeError on calls=2 outputs={1: 'SMOKE-1\n', 2: None} verdict=PASS failed=2
+  liveness: judge raised RuntimeError on calls=2 outputs={1: 'SMOKE-1\n', 2: None} verdict=PASS failed=None
+  liveness: judge raised RuntimeError on calls=2 outputs={1: 'SMOKE-1\n', 2: None} verdict=FAIL failed=0
+  liveness: judge raised RuntimeError on calls=2 outputs={1: 'SMOKE-1\n', 2: None} verdict=FAIL failed=1
+  liveness: judge raised RuntimeError on calls=2 outputs={1: 'SMOKE-1\n', 2: None} verdict=FAIL failed=2
+  liveness: judge raised RuntimeError on calls=2 outputs={1: 'SMOKE-1\n', 2: None} verdict=FAIL failed=None

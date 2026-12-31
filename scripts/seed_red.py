@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Seed one real defect per property into throwaway copies and keep the red runs.
+
+For each ledger row this plants a single edit in a `git archive HEAD` copy of
+scripts/smoke_evidence.py, runs the row's check there, and writes the failing
+output to verify/red/<id>.txt. The project tree is never seeded.
+
+A check that stays green with its defect in place is reported as SURVIVED and
+fails this script: that check is testing nothing.
+
+Usage:  python3 -I scripts/seed_red.py
+"""
+from __future__ import annotations
+
+import io
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CHECK = ["python3", "-I", "verify/properties_evidence.py"]
+
+# id -> (what the defect is, old text, new text)
+DEFECTS = {
+    "evidence-state": (
+        "a fourth verdict status 'OK' instead of PASS",
+        '    status = "PASS" if not unanswered and not any(',
+        '    status = "OK" if not unanswered and not any(',
+    ),
+    "evidence-transition": (
+        "PASS is returned with no reason at all",
+        '        reasons.append(f"all {evidence.calls} calls answered with their own marker")',
+        '        pass  # SEEDED: no reason on PASS',
+    ),
+    "evidence-precondition": (
+        "a summary whose whole call count is 0 is accepted",
+        "    if calls is None or calls < 1:",
+        "    if calls is None:",
+    ),
+    "evidence-postcondition": (
+        "PASS is returned even when the summary disagrees with the files",
+        '    status = "PASS" if not unanswered and not any(\n'
+        '        r.startswith("summary") for r in reasons) else "FAIL"',
+        '    status = "PASS" if not unanswered else "FAIL"  # SEEDED: summary ignored',
+    ),
+    "evidence-invariant": (
+        "whole-line marker match weakened to a substring match",
+        "    return any(line.strip() == marker_for(seq) for line in plain.splitlines())",
+        "    return marker_for(seq) in plain  # SEEDED: substring, not whole line",
+    ),
+    "evidence-liveness": (
+        "judge() raises instead of returning on a missing output file",
+        '        return Verdict("UNVERIFIED", unanswered, reasons)',
+        '        raise RuntimeError("seeded: judge does not return on missing evidence")',
+    ),
+}
+
+
+def archive_to(dest: Path) -> None:
+    data = subprocess.run(["git", "archive", "HEAD"], cwd=ROOT, check=True, capture_output=True).stdout
+    with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+        tar.extractall(dest, filter="data")
+
+
+def main() -> int:
+    red_dir = ROOT / "verify" / "red"
+    red_dir.mkdir(parents=True, exist_ok=True)
+    survived: list[str] = []
+    for ident, (what, old, new) in DEFECTS.items():
+        with tempfile.TemporaryDirectory(prefix=f"red-{ident}-") as tmp:
+            archive_to(Path(tmp))
+            target = Path(tmp) / "scripts" / "smoke_evidence.py"
+            source = target.read_text()
+            if source.count(old) != 1:
+                print(f"{ident}: cannot seed, anchor found {source.count(old)} times")
+                return 2
+            target.write_text(source.replace(old, new))
+            proc = subprocess.run(CHECK, cwd=tmp, capture_output=True, text=True, timeout=600)
+            out = proc.stdout + proc.stderr
+            header = [
+                f"# red run for {ident}, seeded by scripts/seed_red.py from {subprocess.run(
+                    ['git', 'rev-parse', '--short', 'HEAD'], cwd=ROOT, capture_output=True, text=True
+                ).stdout.strip()}",
+                f"# defect: {what}",
+                f"# command (in a git-archive copy): {' '.join(CHECK)}",
+                f"# exit: {proc.returncode}",
+                "",
+            ]
+            if proc.returncode == 0:
+                print(f"SURVIVED  {ident}: the check stayed green with '{what}'")
+                survived.append(ident)
+                continue
+            (red_dir / f"{ident}.txt").write_text("\n".join(header) + out)
+            first = next((l.strip() for l in out.splitlines() if l.strip().startswith(("state", "transition", "precondition", "postcondition", "invariant", "liveness")) and ":" in l), "(see file)")
+            print(f"red       {ident}: exit {proc.returncode} — {first}")
+    if survived:
+        print(f"\n{len(survived)} check(s) survived their defect: {', '.join(survived)}")
+        return 1
+    print(f"\nall {len(DEFECTS)} checks went red on their seeded defect; red files in verify/red/")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

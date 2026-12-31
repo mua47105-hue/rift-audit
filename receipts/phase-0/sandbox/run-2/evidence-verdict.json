@@ -1,0 +1,12 @@
+{
+  "smoke_dir": "/tmp/wazi-smoke",
+  "status": "FAIL",
+  "unanswered": [
+    15,
+    16
+  ],
+  "reasons": [
+    "call 15 did not answer with a whole line 'SMOKE-15'",
+    "call 16 did not answer with a whole line 'SMOKE-16'"
+  ]
+}

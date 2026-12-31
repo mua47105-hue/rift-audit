@@ -1,0 +1,15 @@
+# red run for evidence-precondition, seeded by scripts/seed_red.py from 5d5b021
+# defect: a summary whose whole call count is 0 is accepted
+# command (in a git-archive copy): python3 -I verify/properties_evidence.py
+# exit: 1
+model states visited: 3096 (expected 3096)
+  state           3096 checks
+  transition      3096 checks
+  precondition       3 checks
+  postcondition   3096 checks
+  invariant       3096 checks
+  liveness        3097 checks
+  sampled text    20000 cases (level sampled, seed 20261231)
+properties: 6 kinds, exhaustive over 3096 states, 20000 sampled texts
+FAIL (1):
+  precondition: calls=0 must be refused
