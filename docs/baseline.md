@@ -124,6 +124,14 @@ calls followed on the new exit. In sandbox run 1 two heals completed (calls 1 an
 broken-gateway state the app's own watchdog found a fresh exit with no intervention (F3).
 On a fresh runner IP and on a fresh WARP exit, every call answered (the two PASS runs).
 
+## Agent task workflow (`wazi-agent-task.yml`)
+
+Dispatched once from this repository so that the second template workflow is exercised,
+with `task_file=tasks/example-task.md`, `turns=1`, `budget_minutes=5` (run `52994357511`):
+1 of 1 turn answered in 129 s, 18 tool uses, no wall hit, verdict PASS [O]
+(`github/run-52994357511-agent-task/summary.txt`). The default six-turn configuration was
+not run.
+
 ## What this baseline does not cover
 
 - A run that ends PASS **and** contains a heal. The two PASS runs never hit the wall;
