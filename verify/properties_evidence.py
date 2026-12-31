@@ -19,7 +19,8 @@ Model bounds (enumerated exhaustively):
   each call's output in {own marker, padded reply, cross-sequence marker,
                          marker plus wall text, empty, file missing}
   script verdict in {PASS, FAIL, absent}; script failed count in {0, 1, 2, absent}
-  = (6 + 36 + 216) * 12 = 3,096 states
+  script ok count in {absent, N, N-1}; script healed count in {absent, 0, 1}
+  = (6 + 36 + 216) * 3 * 4 * 3 * 3 = 27,864 states
 
 A pass is a proof for this model, these values and this size. It says nothing
 about a shape of output nobody listed here; the sampled check below widens the
@@ -45,7 +46,10 @@ import smoke_evidence as se  # noqa: E402
 OUTPUT_SHAPES = ("own", "padded", "cross", "wall", "empty", "missing")
 SCRIPT_VERDICTS = ("PASS", "FAIL", None)
 SCRIPT_FAILED = (0, 1, 2, None)
+SCRIPT_HEALED = (None, 0, 1)
 CALLS = (1, 2, 3)
+# Reasons that mean the summary contradicts the raw files (see se.judge).
+DISAGREEMENT_PREFIXES = ("summary says", "summary counts", "summary adds up to", "summary has a negative")
 
 
 def output_for(shape: str, seq: int) -> str | None:
@@ -63,7 +67,8 @@ def output_for(shape: str, seq: int) -> str | None:
 
 
 def expected_states() -> int:
-    return sum(len(OUTPUT_SHAPES) ** n for n in CALLS) * len(SCRIPT_VERDICTS) * len(SCRIPT_FAILED)
+    return (sum(len(OUTPUT_SHAPES) ** n for n in CALLS) * len(SCRIPT_VERDICTS)
+            * len(SCRIPT_FAILED) * 3 * len(SCRIPT_HEALED))
 
 
 def model_states():
@@ -73,7 +78,9 @@ def model_states():
             outputs = {seq: output_for(shape, seq) for seq, shape in enumerate(shapes, start=1)}
             for verdict in SCRIPT_VERDICTS:
                 for failed in SCRIPT_FAILED:
-                    yield se.Evidence(n, failed, verdict, outputs)
+                    for ok in (None, n, n - 1):
+                        for healed in SCRIPT_HEALED:
+                            yield se.Evidence(n, ok, healed, failed, verdict, outputs)
 
 
 def script_would_count(text: str | None, seq: int) -> bool:
@@ -106,6 +113,10 @@ def main() -> int:
             fail("state", f"calls={ev.calls} below 1")
         if ev.script_verdict not in SCRIPT_VERDICTS:
             fail("state", f"script_verdict={ev.script_verdict!r} outside the model")
+        if ev.script_ok is not None and not (0 <= ev.script_ok <= ev.calls):
+            fail("state", f"script_ok={ev.script_ok} outside 0..{ev.calls}")
+        if ev.script_healed is not None and ev.script_healed < 0:
+            fail("state", f"script_healed={ev.script_healed} below 0")
         if set(ev.outputs) != set(range(1, ev.calls + 1)):
             fail("state", f"outputs keyed {sorted(ev.outputs)} for calls={ev.calls}")
 
@@ -123,12 +134,36 @@ def main() -> int:
         if not v.reasons:
             fail("transition", f"no reasons for {v.status}")
 
-        # postconditions per status
+        # Independent oracle: does the summary contradict the raw outputs, computed here
+        # from the model's own fields rather than from judge()'s reasons?
         counts["postcondition"] += 1
+        s_ok, s_healed, s_failed = ev.script_ok, ev.script_healed, ev.script_failed
+        answered_n = ev.calls - len([q for q in range(1, ev.calls + 1)
+                                     if not se.call_answered(ev.outputs.get(q), q)])
+        missing_any = any(ev.outputs.get(q) is None for q in range(1, ev.calls + 1))
+        negative = any(x is not None and x < 0 for x in (s_ok, s_healed, s_failed))
+        all_known = all(x is not None for x in (s_ok, s_healed, s_failed))
+        should_disagree = (not missing_any) and (
+            negative
+            or (s_failed is not None and s_failed != len([q for q in range(1, ev.calls + 1)
+                                                          if not se.call_answered(ev.outputs.get(q), q)]))
+            or (all_known and (s_ok + s_healed + s_failed != ev.calls or s_ok + s_healed != answered_n))
+            or (not unanswered and ev.script_verdict == "FAIL")
+            or (unanswered and ev.script_verdict == "PASS"))
+        got_disagree = any(r.startswith(DISAGREEMENT_PREFIXES) for r in v.reasons) or (
+            "negative count" in " ".join(v.reasons))
+        if should_disagree != got_disagree:
+            fail("postcondition", f"summary contradiction computed={should_disagree} but judge flagged={got_disagree} "
+                 f"for ok={s_ok} healed={s_healed} failed={s_failed} verdict={ev.script_verdict} outputs={ev.outputs}")
+
+        # postconditions per status
         unanswered = v.unanswered
-        if v.status == "PASS" and (unanswered or any(r.startswith("summary") for r in v.reasons)):
+        # A summary DISAGREES when a verdict or count contradicts the raw files. A summary that
+        # merely lacks counts is reported as unchecked, and is not a disagreement.
+        disagrees = any(r.startswith(DISAGREEMENT_PREFIXES) for r in v.reasons)
+        if v.status == "PASS" and (unanswered or disagrees):
             fail("postcondition", f"PASS with unanswered={unanswered} reasons={v.reasons}")
-        if v.status == "FAIL" and not unanswered and not any(r.startswith("summary") for r in v.reasons):
+        if v.status == "FAIL" and not unanswered and not disagrees:
             fail("postcondition", "FAIL with nothing unanswered and no summary disagreement")
         if v.status == "UNVERIFIED" and not any(ev.outputs.get(s) is None for s in unanswered):
             fail("postcondition", "UNVERIFIED without a missing output file")
@@ -153,8 +188,8 @@ def main() -> int:
         print(f"model miscounted: visited {states}, expected {expected_states()}")
         return 2
 
-    # --- precondition: load_evidence refuses what it cannot read, and says why
-    counts["precondition"] += 3
+    # --- precondition: load_evidence refuses what it cannot read or trust, and says why
+    counts["precondition"] += 5
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
         if se.load_evidence(base)[0] is not None:
@@ -165,6 +200,20 @@ def main() -> int:
         (base / "summary.txt").write_text("calls_ok: 0/0\ncalls_failed: 0\nVERDICT: PASS\n")
         if se.load_evidence(base)[0] is not None:
             fail("precondition", "calls=0 must be refused")
+        (base / "summary.txt").write_text(f"calls_ok: 0/{se.MAX_CALLS + 1}\ncalls_failed: 0\nVERDICT: PASS\n")
+        if se.load_evidence(base)[0] is not None:
+            fail("precondition", f"a call count above {se.MAX_CALLS} must be refused")
+        # a stale summary beside newer call files (an aborted run) is refused in live mode
+        stale = base / "stale"
+        stale.mkdir()
+        (stale / "summary.txt").write_text("calls_ok: 1/1\ncalls_healed_after_rotation: 0\ncalls_failed: 0\nVERDICT: PASS\n")
+        import os as _os
+        _os.utime(stale / "summary.txt", (1.0, 1.0))
+        (stale / "call_1.out").write_text("SMOKE-1\n")
+        if se.load_evidence(stale)[0] is not None:
+            fail("precondition", "a summary older than a call file must be refused in live mode")
+        if se.load_evidence(stale, archived=True)[0] is None:
+            fail("precondition", "archived mode must accept the same files (mtimes are not evidence there)")
 
     # --- sampled supplement to the invariant: random text over a hostile alphabet
     rng = random.Random(args.seed)

@@ -26,8 +26,8 @@ CHECK = ["python3", "-I", "verify/properties_evidence.py"]
 DEFECTS = {
     "evidence-state": (
         "a fourth verdict status 'OK' instead of PASS",
-        '    status = "PASS" if not unanswered and not any(',
-        '    status = "OK" if not unanswered and not any(',
+        '    status = "PASS" if not unanswered and not summary_wrong else "FAIL"',
+        '    status = "OK" if not unanswered and not summary_wrong else "FAIL"  # SEEDED',
     ),
     "evidence-transition": (
         "PASS is returned with no reason at all",
@@ -35,15 +35,24 @@ DEFECTS = {
         '        pass  # SEEDED: no reason on PASS',
     ),
     "evidence-precondition": (
-        "a summary whose whole call count is 0 is accepted",
-        "    if calls is None or calls < 1:",
-        "    if calls is None:",
+        "the stale-summary guard is removed (an aborted run's old summary is accepted)",
+        "        if not archived and outputs[seq] is not None and path.stat().st_mtime > summary_mtime:",
+        "        if False:  # SEEDED: stale guard removed",
+    ),
+    "evidence-precondition-cap": (
+        "the call-count cap is removed (an absurd count is looped over)",
+        "    if calls > MAX_CALLS:",
+        "    if False:  # SEEDED: cap removed",
     ),
     "evidence-postcondition": (
-        "PASS is returned even when the summary disagrees with the files",
-        '    status = "PASS" if not unanswered and not any(\n'
-        '        r.startswith("summary") for r in reasons) else "FAIL"',
-        '    status = "PASS" if not unanswered else "FAIL"  # SEEDED: summary ignored',
+        "the adds-up check is disabled (a summary that does not sum to N passes)",
+        "        if total != evidence.calls:",
+        "        if False:  # SEEDED: adds-up check disabled",
+    ),
+    "evidence-postcondition-answered": (
+        "the answered-count check is disabled (ok+healed need not match the answered files)",
+        "        if s_ok + s_healed != answered:",
+        "        if False:  # SEEDED: answered-count check disabled",
     ),
     "evidence-invariant": (
         "whole-line marker match weakened to a substring match",
