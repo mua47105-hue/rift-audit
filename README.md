@@ -9,7 +9,7 @@ to a fresh, probe-verified exit IP and the workload continues, unattended. RIFT 
 rebuild that engine. It runs the real Wazi Code 3.0.0 app under Xvfb, lets it own the
 engine and the egress, and orchestrates around it.
 
-> **Status: phase 0 of 7, in review — baseline fork and smoke.** The runtime is the
+> **Status: phase 0 of 7 complete (tag `phase-0`) — baseline fork and smoke.** The runtime is the
 > upstream template, byte for byte. What is **proven**, each recounted from raw evidence:
 > a 25-call smoke passes on a fresh GitHub runner IP and in a shared-IP sandbox, and a heal
 > completed inside a 150-call GitHub run (the wall hit at call 48, the app rotated, the same
@@ -34,6 +34,7 @@ engine and the egress, and orchestrates around it.
 | [`docs/baseline.md`](docs/baseline.md) | Measured baseline numbers per environment, each traceable to a run or receipt. |
 | [`docs/runtime-provenance.md`](docs/runtime-provenance.md) | What was taken from upstream, at which commit, and every change since. |
 | `docs/01`–`docs/06` | The template's own architecture, quota model, usage, patch notes, troubleshooting and factory patterns. |
+| [`docs/runtime-README.md`](docs/runtime-README.md) | The template's own README, unchanged, describing the runtime as its authors ship it. |
 | `.githooks/pre-commit` | A credential guard for commits. Enable it once per clone (see below). |
 | `receipts/phase-0/` | Evidence: the decisions log, the 100x run record, and every smoke run's raw files. |
 
@@ -61,12 +62,14 @@ evidence as an artifact. Recount a downloaded artifact with `--archived` (its mt
 download times, not the run's).
 
 **If a run fails here.** On a long-lived machine whose IP and nearby WARP exits are already
-burned (a shared sandbox after a few dozen calls), the default 240 s rotation wait is often
-shorter than the app needs, and the template's heal has no retry for a probe that fails
-right after a bounce. The run then reports FAIL with one or two calls unanswered while the
-rest answer. That is the template's behaviour under exit-pool exhaustion, documented with
-signatures as findings F1–F4 in [docs/baseline.md](docs/baseline.md) and queued for phase 1;
-it is not a sign that the install is broken.
+burned (a shared sandbox after a few dozen calls), the default run fails, and it fails
+badly: the 240 s rotation wait is shorter than the app needs, the heal gives up, and the
+bounce that follows can leave the gateway refusing tunnels. After that every later call
+fails at 90–180 s each, nothing stops the run, and Ctrl-C is the only way out (findings F4
+then F6 in [docs/baseline.md](docs/baseline.md); four of four default sandbox runs failed
+this way or worse). Run the smoke on a fresh IP, or stop the run as soon as two calls in a
+row fail. These are the template's behaviour under exit-pool exhaustion, queued as the
+first phase-1 changes; they are not a sign that the install is broken.
 
 ## How the heal works
 
@@ -90,11 +93,19 @@ burned (`egress.json`); the scripts only read that state and never guess.
 - The evidence verifier checks that each call answered with its own marker and that the
   script's summary adds up. It cannot tell whether the model's answer was clever, only that
   it arrived, and it does not audit the summary's elapsed time.
+- Every prompt, including the smoke's, leaves this machine through a Cloudflare WARP exit
+  to a third-party free-tier provider. Nothing in RIFT changes where the model traffic goes.
+- The install puts about 780 MB under `~/wazi`, plus state under
+  `~/.config/ai.wazicode.desktop`, `~/.local/share/opencode` and `~/.local/state/opencode`,
+  and a binary at `~/.local/bin/opencode`. To remove it, stop the app
+  (`bash .github/scripts/start_wazi_app.sh` has no stop mode; `pkill -f ai.wazicode` and
+  `pkill -f "opencode-cli serve"`), then delete those paths.
 - The secret guard is a local git hook, not a server-side check; it only runs in clones
   that enable it.
 
 ## License
 
-MIT. The runtime is copied from `ranigain2-web/wazi-code-actions-template`, which ships no
-license; its use here is authorized by the RIFT project owner, who is not the upstream
-author. See the attribution and the caveat in [`LICENSE`](LICENSE).
+MIT for the files RIFT authored. The runtime is copied from
+`ranigain2-web/wazi-code-actions-template`, which ships no license; its use here is
+authorized by the RIFT project owner, who is not the upstream author, and the MIT grant
+does not extend to those files. See the attribution and the caveat in [`LICENSE`](LICENSE).

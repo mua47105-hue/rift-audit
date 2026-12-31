@@ -55,10 +55,15 @@ count: the wall hit, the heal verified, the same call answered.
 | `52991386476` | GitHub, 150 calls | 150 | 147 | 1 | 2 | 3 | 2 → 8 | see below | 885 s [O] | FAIL | FAIL, calls 93 and 139 [O] |
 | run 1 | sandbox, 25 calls, defaults | 25 | 22 | 2 | 1 | 3 | 0 → 6 | see below | 462 s [O] | FAIL | FAIL, call 18 [O] |
 | run 2 | sandbox, 25 calls, defaults | 25 | 23 | 0 | 2 | 1 | 6 → 8 | — | 483 s [O] | FAIL | FAIL, calls 15 and 16 [O] |
-| run 4 (judge) | sandbox, 25 calls, defaults | 25 | 24 | 0 | 1 | 1 | 9 → 10 | — | 512 s [O] | FAIL | FAIL, call 7 [O] |
+| run 4 (judge, round 1) | sandbox, 25 calls, defaults | 25 | 24 | 0 | 1 | 1 | 9 → 10 | — | 512 s [O] | FAIL | FAIL, call 7 [O] |
+| run 5 (judge, round 2) | sandbox, 25 calls, defaults, stopped by hand after 12 calls | 12 | 5 | 0 | 7 | 2 | 10 → 1 (rolling window) | — | about 22 min [O] | no summary (stopped) | UNVERIFIED (no summary); 7 call files lack their marker [O] |
 
 Each recount is `python3 scripts/smoke_evidence.py <receipt> --archived`; the receipt's
-`evidence-verdict.json` holds the result.
+`evidence-verdict.json` holds the result. The "Rotations during run" column is the script's
+own reading of `rotations[]` in `egress.json`, which the app keeps as a rolling window of
+roughly the last hour; a count that falls during a run (sandbox run 5 would have read
+"10 -> 1") means old entries expired, not that a rotation was undone. `history[]` keeps
+every exit and is the better count; the phase-1 event stream will use it.
 
 **Window size on a fresh IP [D].** GitHub run `52991386476` answered calls 1–47 on the
 runner's own IP, then call 48 hit the wall [O]. That is ~47 calls for the `#high` variant,
@@ -78,26 +83,43 @@ calls. Run 1's heals landed on `104.28.215.68` (MASQUE) for calls 2–16 and on
 exits: two IPv4 MASQUE and four IPv6 WireGuard or MASQUE addresses
 (`github/run-52991386476-calls150/summary.txt`, `exit_ips_seen`).
 
-## Heal timing [D]
+## Heal timing
 
-The smoke logs carry no per-line timestamps, so heal durations are derived. For sandbox
-run 1 the app's rotation timestamps are in `sandbox/egress.json.redacted` (`rotations[]`,
-epoch ms) [O]; the smoke started at 22:44:06 +08:00 [O] (`run-1/sandbox-smoke.log`).
+**GitHub, measured [O].** The kept log `github/run-52991386476-calls150/github-smoke.log`
+carries a timestamp on every line:
 
-| Rotation | At (+08:00) | Seconds since smoke start | Seconds since previous rotation |
-|---|---|---|---|
-| 1 | 22:45:54 | 108 | 108 |
-| 2 | 22:46:37 | 151 | 43 |
-| 3 | 22:48:23 | 257 | 106 |
-| 4 | 22:48:50 | 285 | 27 |
-| 5 | 22:49:38 | 333 | 48 |
-| 6 | 22:51:23 | 438 | 105 |
+| Call | Wall hit | Heal ended | Seconds | Outcome |
+|---|---|---|---|---|
+| 48 | 15:36:52.69Z (line 66) | 15:37:48.08Z (line 71) | 55 | healed: rotation, bounce, probe passed, same call answered |
+| 93 | 15:41:00.90Z (line 116) | 15:42:54.65Z (line 122) | 114 | failed: probe exit 1 with empty output after the bounce (F1) |
+| 139 | 15:45:56.58Z (line 168) | 15:47:53.01Z (line 174) | 116 | failed: same signature (F1) |
 
-Heal 1 (call 1) was verified after rotation 2, so it took at least 151 s. Heal 2 (call 17)
-was verified after rotation 4, 28 s after rotation 3. Rotations 1 and 2 both landed on
-`104.28.215.68` with `ok: true` [O]; why the app rotated twice to the same exit is not
-known from these files. Exact per-heal wall time is **not known** in phase 0; the phase-1
+**Sandbox, derived [D].** The sandbox logs carry no per-line timestamps. For run 1 the
+app's rotation timestamps are in `sandbox/egress.json.redacted` (`rotations[]`, epoch ms)
+[O] and the smoke started at 22:44:06 +08:00 [O] (`run-1/sandbox-smoke.log`): rotations
+at +108, +151, +257, +285, +333 and +438 s. Heal 1 (call 1) was verified after the
+rotation at +151 s; heal 2 (call 17) 28 s after the rotation at +257 s. Rotations 1 and 2
+both landed on `104.28.215.68` with `ok: true` [O]; why the app rotated twice to the same
+exit is not known. Exact per-heal wall time in the sandbox is **not known**; the phase-1
 event stream exists to make it an observation.
+
+## Upstream claim versus this fork
+
+The template's own documentation reports a 150-call hammer that ended `PASS — 150/150, 0
+failed (147 direct + 3 post-heal)` with heals of about 50 s each (`docs/02-QUOTA-MODEL.md`,
+lines 59 and 64), and `BRIEF.md` section 2.4 asks phase 0 to reproduce it. It did not
+reproduce on 2026-12-31:
+
+| | Upstream report | This fork, run `52991386476` |
+|---|---|---|
+| Calls answered | 150 of 150 | 148 of 150 (147 on first try, 1 healed) |
+| Wall hits healed | 3 of 3 | 1 of 3 |
+| Verdict | PASS | FAIL |
+| Heal time | about 50 s each | 55 s for the heal that worked; 114 s and 116 s for the two that failed |
+
+The two failed heals both show finding F1 below. Whether upstream's run met a friendlier
+exit pool or an earlier app build is not known from the files here; the run is kept in full
+under `github/run-52991386476-calls150/` for anyone who wants to look.
 
 ## Findings about the template under load
 
@@ -110,12 +132,16 @@ template file; all are phase-1 work items (`.100x/decisions.tsv`, the `pivot` ro
 | F2 | A non-quota transient on the call right after a rotation is not retried: only the free-limit verdict triggers a heal. | `ERR_PROXY_TUNNEL: Proxy refused to open a tunnel: 502 Bad Gateway` → `FAILED (verdict=3)` | sandbox run 2 call 16 |
 | F3 | After a bounce with every candidate burned, the loopback gateway (`:13430`) resets connections (`http_code 000` in 2 ms [O]) while the engine's own port still answers, so `wait_for_service` passes and every engine request then fails. The app logs `egress health rotation fell back to usage reset without starting { status: 'missing' }`. | gateway `000`; engine probes timing out at 120 s [O] | manual bounce in the sandbox at 23:02; recovered by itself at 23:14:18 (about 12 min) |
 | F4 | The default rotation wait (`WAZI_ROTATION_WAIT_S=240`) can be shorter than the app's time to a fresh exit under heavy burn, so `do_heal` gives up waiting and bounces into F3. | `no new egress rotation observed within 240s`, then a probe that times out (`exit 124`) | sandbox run 4 call 7 |
+| F6 | F4 then F3 inside the smoke itself: one heal that times out waiting for a rotation bounces the app into a state where the gateway refuses tunnels, and every later call then fails at 90–180 s each. Nothing stops the run; Ctrl-C is the only stop. | `no new egress rotation observed within 240s`, `probe failed (exit 124)`, then call after call with `ERR_PROXY_TUNNEL … 502 Bad Gateway` | sandbox run 5: calls 7, 8, 9, 10 and 12 after call 6's failed heal; the round-1 judge's run 4 reached the same state |
 | F5 | Nothing stops two smokes from writing the same evidence folder, and an interrupted run leaves the previous run's `summary.txt` beside new call files. | a summary older than the call files beside it | found by the round-1 judge; the verifier now refuses it (`--archived` opts out for copies) |
 
 **Cost of a failed call under exhaustion [D].** Sandbox run 4 spent 512 s on 25 calls of
 which 24 answered at about 2.9 s each, so its one failed call cost about 440 s: a 240 s
-rotation wait, a 120 s probe timeout and a bounce. Eighteen such calls would exceed the
-smoke workflow's 90-minute timeout, and the script has no stop after repeated failures.
+rotation wait, a 120 s probe timeout and a bounce. In run 5 the cascade set in: after the
+first failed heal, each later call took 90–98 s to fail [O] (`run-5-judge/README-run.log`).
+Had that run continued, its 25 calls would have taken about 45 minutes; a 150-call run in
+that state would run for hours, past the smoke workflow's 90-minute timeout, and the script
+has no stop after repeated failures. Default-setting sandbox runs: 0 of 4 green.
 
 **What the engine did right, in the same runs.** On GitHub the heal completed once inside
 the 150-call run (call 48: rotation, bounce, probe passed, same call answered) and 44 more

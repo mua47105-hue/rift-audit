@@ -31,12 +31,15 @@ docs/01-06 and tasks/ is copied verbatim from
 c909c57e8618ce2c5bdfd72fc54986c44d0bc195). That repository ships no license
 file, so upstream has not granted one. The RIFT project owner (the GitHub
 account that owns this repository, a different party from the upstream
-author) authorized its use here, as recorded in BRIEF.md section 2.3. This MIT
-license is applied to the RIFT repository as a whole; it does not claim
-authorship of the template's original work, and it does not bind upstream.
-Anyone redistributing the template's files should ask upstream to add a
-LICENSE and cite that commit. See docs/runtime-provenance.md for the exact
-files and every later change to them.
+author) authorized its use here, as recorded in BRIEF.md section 2.3.
+
+The MIT grant above covers only the files authored by RIFT contributors. The
+files listed in docs/runtime-provenance.md carry no license from this
+repository: they remain the work of their author, who has not yet licensed
+them, and nothing here grants anyone rights in them. Redistribute them only
+with the author's permission; asking upstream to add a LICENSE and citing
+that commit is the right fix. Every later change RIFT makes to those files is
+listed in docs/runtime-provenance.md.
 
 The runtime downloads and runs the Wazi Code desktop application, which is a
 separate work by its own authors (https://github.com/DiyonGamage/Wazi-Code,

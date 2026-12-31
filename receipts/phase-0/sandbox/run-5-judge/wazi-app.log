@@ -1,0 +1,124 @@
+[20431:0101/001756.433574:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[20431:0101/001756.433731:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20431:0101/001756.433769:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[20431:0101/001756.433797:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[20431:0101/001756.463630:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20431:0101/001756.578014:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[20431:0101/001756.578088:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20431:0101/001756.584369:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+(electron) 'console-message' arguments are deprecated and will be removed. Please use Event<WebContentsConsoleMessageEventParams> object instead.
+[egress] candidate {
+  transport: 'Direct',
+  ip: '47.57.232.232',
+  verdict: 'unverified',
+  pass: 1
+}
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.247.69',
+  verdict: 'rotate',
+  pass: 1
+}
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.215.69',
+  verdict: 'rotate',
+  pass: 1
+}
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.215.69',
+  verdict: 'rotate',
+  pass: 1
+}
+[egress] candidate {
+  transport: 'WARP built-in (WireGuard)',
+  ip: '2a09:bac5:3984:2646::3d0:6a',
+  verdict: 'rotate',
+  pass: 1
+}
+[egress] candidate {
+  transport: 'Direct',
+  ip: '8.212.10.159',
+  verdict: 'unverified',
+  pass: 2
+}
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.215.69',
+  verdict: 'rotate',
+  pass: 2
+}
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.215.69',
+  verdict: 'rotate',
+  pass: 2
+}
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.247.69',
+  verdict: 'rotate',
+  pass: 2
+}
+[egress] candidate {
+  transport: 'WARP built-in (WireGuard)',
+  ip: '2a09:bac5:3985:2e1e::498:64',
+  verdict: 'rotate',
+  pass: 2
+}
+[egress] candidate {
+  transport: 'WARP built-in (WireGuard)',
+  ip: '2a09:bac1:31a0::3cf:6a',
+  verdict: 'unverified',
+  pass: 2
+}
+[egress] candidate {
+  transport: 'Direct',
+  ip: '47.57.232.232',
+  verdict: 'unverified',
+  pass: 3
+}
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.215.70',
+  verdict: 'rotate',
+  pass: 3
+}
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.247.70',
+  verdict: 'rotate',
+  pass: 3
+}
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.247.70',
+  verdict: 'rotate',
+  pass: 3
+}
+egress health rotation fell back to usage reset without starting { status: 'missing' }
+[egress] candidate {
+  transport: 'Direct',
+  ip: '47.57.232.232',
+  verdict: 'unverified',
+  pass: 1
+}
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.247.70',
+  verdict: 'rotate',
+  pass: 1
+}
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.247.68',
+  verdict: 'rotate',
+  pass: 1
+}
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.247.70',
+  verdict: 'rotate',
+  pass: 1
+}
