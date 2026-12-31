@@ -362,12 +362,17 @@ class RealEvidence(unittest.TestCase):
         self.assertEqual(v.status, "FAIL")
         self.assertEqual(v.unanswered, [18])
 
-    def test_run_1_in_live_mode_is_unverified_because_copy_mtimes_are_not_the_run(self):
-        folder = RECEIPTS / "run-1"
-        if not (folder / "summary.txt").exists():
-            self.skipTest("receipt not present")
-        v = verdict_of(folder)
-        self.assertEqual(v.status, "UNVERIFIED")
+    def test_equal_mtimes_are_not_stale(self):
+        # A fresh checkout gives every file the same mtime. Equal is not "newer", so the
+        # stale guard must not fire and the verdict is the content verdict.
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = write_run(Path(tmp), 3, answered={2: False})
+            same = 1_700_000_000.0
+            for path in folder.iterdir():
+                os.utime(path, (same, same))
+            v = verdict_of(folder)
+        self.assertEqual(v.status, "FAIL")
+        self.assertEqual(v.unanswered, [2])
 
 
 if __name__ == "__main__":
