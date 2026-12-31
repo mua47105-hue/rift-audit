@@ -1,6 +1,6 @@
 {
   "title": "RIFT phase 0: baseline fork and smoke",
-  "pitch": "The Wazi Code quota engine, forked verbatim into RIFT: a 25-call smoke passes on a GitHub runner and in a Linux sandbox, and a heal completed inside a 150-call GitHub run; no passing run yet contains a heal, because the template's heal gives up after one failed probe (F1).",
+  "pitch": "The Wazi Code quota engine, forked verbatim into RIFT: a 25-call smoke passes on a GitHub runner and in a Linux sandbox; upstream's 150/150 hammer ended 148/150 FAIL here (one of three wall hits healed) because the template's heal gives up after one failed probe (F1).",
   "moment": "A runner hits the free-tier wall, rotates to a fresh exit IP and keeps answering, untouched.",
   "runCmd": "bash .github/scripts/start_wazi_app.sh && WAZI_SMOKE_CALLS=25 bash .github/scripts/wazi_quota_smoke.sh",
   "matrixSkipped": "No screen in phase 0: the runtime is shell scripts and a headless Electron app under Xvfb; the evidence is text files recounted by scripts/smoke_evidence.py.",
@@ -30,5 +30,12 @@
   "nextAsks": [
     "Phase 1: JSON events around the lifecycle, one pattern table for the free-limit wording, rift doctor, 150-call hammer"
   ],
-  "lineup": "glm-5.4 builds, glm-5.4 judges in a fresh context (only model in the sandbox)"
+  "lineup": "glm-5.4 builds, glm-5.4 judges in a fresh context (only model in the sandbox)",
+  "review": {
+    "status": "reviewed",
+    "model": "glm-5.4",
+    "note": "Two rounds by a fresh-context judge of the only model in this sandbox (a labeled self-review). Round 1: 17 findings; round 2: 8; all accepted and addressed. No third look at the round-2 fixes."
+  },
+  "verdict": "ship",
+  "verdictWhy": "Both environment gates pass with kept, independently recounted evidence and the template is byte-identical to upstream. The product's moment, a passing run that contains a heal, is not yet proven and the README says so; the template defect behind it (F1) is the first phase-1 change."
 }

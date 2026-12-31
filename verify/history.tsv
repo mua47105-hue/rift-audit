@@ -42,3 +42,5 @@ ts	id	event	commit	hash	note	result
 2026-12-31T16:26:41Z	evidence-invariant	sync	721d8b6	f3eecb3455e96159	Round-2 review F5: load_evidence refuses a summary whose verdict word is missing or unknown and whose ok count does not parse; read_output catches OSError (unreadable file -> UNVERIFIED); 41 tests; 7 seeded defects red after a passing control	holds
 2026-12-31T16:26:41Z	evidence-liveness	run	721d8b6	f3eecb3455e96159	exit 0, 0.7 s	holds
 2026-12-31T16:26:42Z	evidence-liveness	sync	721d8b6	f3eecb3455e96159	Round-2 review F5: load_evidence refuses a summary whose verdict word is missing or unknown and whose ok count does not parse; read_output catches OSError (unreadable file -> UNVERIFIED); 41 tests; 7 seeded defects red after a passing control	holds
+2026-12-31T16:33:40Z	waived-github-scripts-wazi-patch-cli-py	waive	0ad00cd		Upstream template file, byte-identical to c909c57e; phase 0 changes no template file, and its own 3 unit tests run in CI.	waived
+2026-12-31T16:33:40Z	waived-github-scripts-test-wazi-patch-cli-py	waive	0ad00cd		Upstream template test file, byte-identical to c909c57e.	waived

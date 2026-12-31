@@ -1,0 +1,8 @@
+F1 accept. `docs/baseline.md` "Upstream claim versus this fork" table (150/150 PASS upstream vs 148/150 FAIL here, 1 of 3 heals) and the timestamped GitHub heal rows (55 s, 114 s, 116 s with log line numbers); `README.md` status and the run pitch say 148/150.
+F2 accept. `README.md` "If a run fails here" now describes the F4-then-F6 cascade and that Ctrl-C is the only stop; `receipts/phase-0/sandbox/run-5-judge/` (30 files) kept; `docs/baseline.md` finding F6 row and the worst case (about 45 min for 25 calls, 0 of 4 default sandbox runs green).
+F3 accept. Merging `phase-0` into `main` with a merge message that names the missing upstream license, CI on `main`, then tag `phase-0`; done in this session before `100x finish`.
+F4 accept. `docs/baseline.md` note under the smoke table: the column is a rolling window of about an hour and a fall is an expiry; phase 1 counts `history[]`.
+F5 accept. `scripts/smoke_evidence.py` `load_evidence()` returns UNVERIFIED for a missing or unknown verdict word and an unparsable ok count; `read_output()` catches `OSError`; 5 tests in `HostileSummaryShape`; 41 tests pass.
+F6 accept. `receipts/phase-0/github/run-52984100967/steps.json` and `run-52991386476-calls150/steps.json` hold the step timings; the two unkept sandbox numbers are labelled as not kept.
+F7 accept. `LICENSE` scopes the MIT grant to RIFT-authored files and states the template files carry no license from this repository; `README.md` License section says the same.
+F8 accept. `README.md`: `docs/runtime-README.md` in the table; Honest limits names the third-party provider path and the on-disk footprint with removal steps; status updated at merge.
