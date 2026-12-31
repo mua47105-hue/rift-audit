@@ -76,6 +76,17 @@ def archive_to(dest: Path) -> None:
 def main() -> int:
     red_dir = ROOT / "verify" / "red"
     red_dir.mkdir(parents=True, exist_ok=True)
+    # Control first: the UNSEEDED archive copy must pass. A check that fails on clean
+    # code proves nothing, and every "red" below would be a crash, not a catch.
+    with tempfile.TemporaryDirectory(prefix="red-control-") as tmp:
+        archive_to(Path(tmp))
+        control = subprocess.run(CHECK, cwd=tmp, capture_output=True, text=True, timeout=600)
+        if control.returncode != 0:
+            print("CONTROL FAILED: the unseeded check does not pass on HEAD; refusing to seed.")
+            print((control.stdout + control.stderr)[-1500:])
+            return 3
+        print(f"control: clean copy at HEAD passes ({control.stdout.strip().splitlines()[-1]})")
+    # A red is only a catch when the output names a property, not a traceback.
     survived: list[str] = []
     for ident, (what, old, new) in DEFECTS.items():
         with tempfile.TemporaryDirectory(prefix=f"red-{ident}-") as tmp:
@@ -101,6 +112,10 @@ def main() -> int:
                 print(f"SURVIVED  {ident}: the check stayed green with '{what}'")
                 survived.append(ident)
                 continue
+            if "Traceback" in out:
+                print(f"INVALID   {ident}: the check crashed instead of reporting a violation")
+                print(out[-800:])
+                return 4
             (red_dir / f"{ident}.txt").write_text("\n".join(header) + out)
             first = next((l.strip() for l in out.splitlines() if l.strip().startswith(("state", "transition", "precondition", "postcondition", "invariant", "liveness")) and ":" in l), "(see file)")
             print(f"red       {ident}: exit {proc.returncode} — {first}")

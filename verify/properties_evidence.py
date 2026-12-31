@@ -134,6 +134,8 @@ def main() -> int:
         if not v.reasons:
             fail("transition", f"no reasons for {v.status}")
 
+        # postconditions per status
+        unanswered = v.unanswered
         # Independent oracle: does the summary contradict the raw outputs, computed here
         # from the model's own fields rather than from judge()'s reasons?
         counts["postcondition"] += 1
@@ -143,21 +145,19 @@ def main() -> int:
         missing_any = any(ev.outputs.get(q) is None for q in range(1, ev.calls + 1))
         negative = any(x is not None and x < 0 for x in (s_ok, s_healed, s_failed))
         all_known = all(x is not None for x in (s_ok, s_healed, s_failed))
-        should_disagree = (not missing_any) and (
+        should_disagree = bool((not missing_any) and (
             negative
             or (s_failed is not None and s_failed != len([q for q in range(1, ev.calls + 1)
                                                           if not se.call_answered(ev.outputs.get(q), q)]))
             or (all_known and (s_ok + s_healed + s_failed != ev.calls or s_ok + s_healed != answered_n))
             or (not unanswered and ev.script_verdict == "FAIL")
-            or (unanswered and ev.script_verdict == "PASS"))
-        got_disagree = any(r.startswith(DISAGREEMENT_PREFIXES) for r in v.reasons) or (
-            "negative count" in " ".join(v.reasons))
+            or (unanswered and ev.script_verdict == "PASS")))
+        got_disagree = bool(any(r.startswith(DISAGREEMENT_PREFIXES) for r in v.reasons)
+                            or "negative count" in " ".join(v.reasons))
         if should_disagree != got_disagree:
             fail("postcondition", f"summary contradiction computed={should_disagree} but judge flagged={got_disagree} "
                  f"for ok={s_ok} healed={s_healed} failed={s_failed} verdict={ev.script_verdict} outputs={ev.outputs}")
 
-        # postconditions per status
-        unanswered = v.unanswered
         # A summary DISAGREES when a verdict or count contradicts the raw files. A summary that
         # merely lacks counts is reported as unchecked, and is not a disagreement.
         disagrees = any(r.startswith(DISAGREEMENT_PREFIXES) for r in v.reasons)
