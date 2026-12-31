@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+
+# RIFT run state (100x). Durable copies are exported to receipts/ at each phase end.
+.100x/
+
+# OS / editor noise
+.DS_Store
+*.swp
