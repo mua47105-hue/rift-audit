@@ -1,0 +1,16 @@
+# How each worker's runner ended (run 4, 2027-01-01)
+
+worker 1: exit 0; last turn line: [agent-task] turn 6/6: ok (53s, attempt 1)
+worker 2: exit 0; last turn line: [agent-task] turn 6/6: ok (47s, attempt 1)
+worker 3: exit 0; last turn line: [agent-task] turn 6/6: ok (129s, attempt 1)
+worker 4: exit 137; last turn line: [agent-task] turn 4/6: ok (265s, attempt 1)
+worker 5: exit 0; last turn line: [agent-task] turn 6/6: ok (79s, attempt 1)
+worker 6: exit still running at 18:25; last turn line: [agent-task] turn 4/6: ok (118s, attempt 1)
+worker 7: exit 0; last turn line: [agent-task] turn 6/6: ok (72s, attempt 1)
+worker 8: exit 2; last turn line: [agent-task] turn 6/6: ok (56s, attempt 1)
+
+worker 8 answered all six turns and then exited 2 without a summary: its runner script was
+edited in place while it was running (bash reads a script as it runs). Worker 4 answered four
+turns and was killed at 18:20 (exit 137) by a harness case that looked a runner up by its
+command line. Both were the author's doing, not the runtime's; soaks now run a snapshot of
+the committed scripts, and that case kills only the runner it started.

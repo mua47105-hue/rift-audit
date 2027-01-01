@@ -14,15 +14,15 @@ All four runs below used the real Wazi app and the real free model
 (`scripts/events_evidence.py`) accepts run 1; it rejects run 2 for the
 two defects that run exposed (a coalesced heal's probe not counted in
 `heal.verified.probes`; a heal still open when the run was stopped) and
-run 3 because the run was stopped in the middle of a heal. The fixes are
-in the code; the recorded events are left as recorded.
+run 3 because the run was stopped in the middle of a heal. It accepts
+run 4. The fixes are in the code; the recorded events are left as recorded.
 
 | Run | Code | Workers × turns | Result | What it showed |
 |---|---|---|---|---|
 | [1](run1-first-contact/) | before the load fixes | 8 × 3 | **8/8 passed**, 24 turns, 623 s | No wall at all: the exits had quota. Nothing to learn about healing. |
 | [2](run2-before-load-fixes/) | before the load fixes | 8 × 6 | stopped after 39 min; **0/8 finished**; 5–6 turns done per worker; **3 turns lost** | The load fixes below, one after another. |
 | [3](run3-pool-empty/) | healer fixes only | 8 × 6 | stopped after 13 min | The free tier is an hourly window; every exit was spent. |
-| [4](run4-after/) | all fixes | 8 × 6 | see below | |
+| [4](run4-after/) | the fixes of 15:00 | 8 × 6 | **44 of 48 answered, none lost** (3 h 25 min in) | The load fixes hold; a dead tunnel after a bounce, and a lock wait shorter than a heal. |
 
 ## Run 2: what eight workers did to the runtime
 
@@ -89,20 +89,27 @@ to wait for a window to reset, not to bounce.
 | Eight turns resume onto a fresh window together | eight half-finished turns | at most `RIFT_MAX_ACTIVE_TURNS` (3) turns use the engine at once |
 | A heal fails while others wait for the lock | each waiter ran its own three bounces | the waiters fail at once (`heal.not_repeated`) |
 
-## Run 4: the same eight workers, with every fix
+## Run 4: the same eight workers, with the fixes of 15:00
 
-Eight workers, six turns each, `RIFT_MAX_ACTIVE_TURNS=3`. It ran for
-RUN4_DURATION. **48 of 48 turns answered; none was lost.**
+Eight workers, six turns each, `RIFT_MAX_ACTIVE_TURNS=3`, started at 15:00.
+The runners were the scripts as they stood at 15:00 (the fairness sleep, the
+strict pause rule and everything in the fourth review came later, and a soak
+now runs a snapshot of the committed scripts, see below).
 
-| | Run 2 (before) | Run 4 (after) |
+| | Run 2 (before the load fixes) | Run 4 (after) |
 |---|---|---|
-| Turns answered | 44 of 48 when stopped (39 min) | 48 of 48 |
+| Turns answered | 44 of 48 when stopped (39 min) | **44 of 48**, none marked failed (3 h 25 min in) |
 | Turns lost (marked failed) | 3 | 0 |
-| Wall hits | 33 | RUN4_WALLS |
-| Bounces of the shared engine | 9 | RUN4_BOUNCES |
-| Heals | 36 (33 of them probe-only) | RUN4_HEALS |
-| Pauses for a window reset | not a thing the runtime could do | RUN4_PAUSES, each resumed on time |
-| Workers that finished | 0 of 8 | 8 of 8 |
+| Wall hits | 33 | 6 |
+| Bounces of the shared engine | 9 | 7 |
+| Heals | 36 (33 of them probe-only) | 3, none overlapping |
+| Pauses for a window reset | not a thing the runtime could do | 5; the first three resumed on time |
+| Workers that finished | 0 of 8 | 5 with a summary, 1 more with all six turns answered |
+
+The evidence is in [run4-after/](run4-after/): the events, the report
+`soak_report.py` prints for them, five workers' summaries, and how each
+worker's runner ended. The strict verifier accepts the events once the last
+heal in them has ended.
 
 What the timeline shows, in order:
 
@@ -110,8 +117,8 @@ What the timeline shows, in order:
   The first 38 turns produced no wall at all. They also showed a fault:
   the same three workers won every free slot (the longest wait for a first
   slot was 1526 s), because a runner that releases a slot asks for the next
-  one milliseconds later. Run 4's runners had started before that was fixed;
-  a runner now waits one poll interval before asking again.
+  one milliseconds later. A runner now waits one poll interval before asking
+  again.
 - **The wall came at 1832 s.** The heal's rotation wait stopped after 227 s
   with `rotation.stalled`: the app's own search had ended without a healthy
   exit, and the wait did not sit out its ten minutes. The pass bounced.
@@ -120,17 +127,45 @@ What the timeline shows, in order:
   then met the wall like everyone else.
 - **The heal failed honestly** after three passes and 760 s: every probe
   said the wall. The worker that had asked for it paused for the window
-  (`run.quota_pause`, the provider said 72 minutes).
+  (`run.quota_pause`, the provider said 61–72 minutes).
 - **The two workers waiting on the lock did not repeat those three
   bounces** (`heal.not_repeated`); they paused too.
 - **All three resumed on time**, about 70 minutes later, and the next six
-  turns went through on the reset window. Two turns then met the wall again
-  and the cycle began a second time.
+  turns went through on the reset window.
 
-The events of run 4 are in [run4-after/](run4-after/), with the report
-`soak_report.py` prints for them. The strict verifier accepts them.
+Then the run showed two things the code did not handle:
 
-## Two independent reviews
+- **After the second bounce the gateway check said 200 and the engine could
+  reach nothing.** The check asks a CDN; the engine asks `opencode.ai`. For
+  eight minutes the proxy answered every tunnel request for it with 502
+  ([the engine's log](run4-after/engine-log-refused-tunnels.txt)). The
+  probes hung for 90–120 s each and printed nothing, so the heal failed
+  with the verdict `other` after 1102 s. The gateway check now asks the
+  engine's own host as well.
+- **A healer waiting for the lock gave up after 900 s** while the other heal
+  was still legitimately running (1102 s), and retried into the middle of
+  its bounces. The default wait is now a whole heal.
+
+The 15:00 code paused after any failed heal, which was right here by luck:
+the app's own search had found nothing (it wrote `egress health rotation
+fell back to usage reset` every five minutes for the rest of the run,
+[without one](run4-after/app-log-fell-back.txt) `rotation finished` line,
+which the stall detector did not read). When the window reset at about
+18:20 the app still had no exit it considered healthy, and the last
+worker's call died on the dead tunnel (`ERR_PROXY_TUNNEL`, 128 s). The
+committed code pauses in this state on evidence (the app's search found
+nothing and the engine's host is unreachable), and gives the app's next
+search time after a pause before it sends a call. Neither has been shown
+live.
+
+Two workers' runners were damaged by the author, not by the runtime:
+worker 8 answered all six turns and then exited before its summary (its
+runner script was edited in place while it ran), and worker 4 was killed at
+18:20 by a harness case that looked a runner up by its command line
+([how each runner ended](run4-after/worker-endings.txt)). Both causes are
+fixed: soaks run a snapshot, and the case kills only the runner it started.
+
+## Independent reviews
 
 **Blind comparison (before the load fixes).** A separate agent was given the
 builder's `phase-1` and the integrated branch unlabelled and asked which it
@@ -149,6 +184,18 @@ before the reset, "a fresh exit" was satisfied by an app alternating between
 two burned exits, a heal that failed for an unrelated reason made every
 waiter give up, and the scripts wrote events their own verifier rejects. All
 are fixed, each with a harness case that failed first.
+
+**Third and fourth reviews (after the second).** Two more agents reviewed
+the later fixes the same way. The third found that a pause could be
+triggered by another run's old `heal.failed` in the shared events file and
+that a tool's output containing a word like "moderation" could turn a real
+wall into a final content-filter refusal; both are fixed with cases. The
+fourth found that a new harness case killed whatever runner had the lowest
+process number on the machine (it killed run 4's worker 4), that the
+"not repeated" rule was defeated whenever the failed heal had rotated the
+exit, that any answer other than 2xx or 3xx from the engine's host was read
+as a refused tunnel, and that a transport error after the same tool output
+was still read as a final refusal; all are fixed with cases.
 
 **GitHub's runners.** The repository's CI runs every suite on GitHub's own
 runners. Three runs failed there for reasons that never appeared in the
