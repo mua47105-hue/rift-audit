@@ -92,3 +92,30 @@ to wait for a window to reset, not to bounce.
 ## Run 4
 
 RUN4_RESULTS
+
+## Two independent reviews
+
+**Blind comparison (before the load fixes).** A separate agent was given the
+builder's `phase-1` and the integrated branch unlabelled and asked which it
+would rather maintain. It preferred the integrated branch on the heal, the
+readiness rule, the rotation wait and the stop rule, and the builder's on the
+event stream — which is why the event stream was rebuilt on the builder's
+schema.
+
+**Harsh review (after the load fixes).** A second agent reviewed the load
+fixes with the code and the evidence but none of the author's reasoning, and
+reproduced nine defects on a private copy. The worst: the soak evidence had
+never been committed (a local ignore pattern also matched `docs/soak/`), a
+killed runner kept its turn slot until its orphaned engine call ended, the
+pause for a window reset could be taken when quota existed and could end
+before the reset, "a fresh exit" was satisfied by an app alternating between
+two burned exits, a heal that failed for an unrelated reason made every
+waiter give up, and the scripts wrote events their own verifier rejects. All
+are fixed, each with a harness case that failed first.
+
+**GitHub's runners.** The repository's CI runs every suite on GitHub's own
+runners. Three runs failed there for reasons that never appeared in the
+sandbox: two runners did not ask for a heal at the same moment on a two-core
+machine (three heals, two bounces), a probe took −0.7 s when the host clock
+stepped back, and a heal's recorded seconds disagreed with its own event
+timestamps by 0.8 s on a slow machine. Each is fixed.

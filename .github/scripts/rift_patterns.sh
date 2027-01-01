@@ -36,12 +36,18 @@ rift_matches() {
 # The text is read once and handed to each check, because a check that reads
 # stdin would leave nothing for the next one (a wall was misread as "other"
 # that way in the first live run of phase 1).
+# rift_matches_text <text> <ERE>  -> exit 0 when the text matches (case-insensitive).
+#   The text is handed to grep as a here-string, not through a pipe: under two
+#   concurrent runners a piped match was seen to miss the wall text it had
+#   just read (one call in four), and the same match on a here-string did not.
+rift_matches_text() { grep -qiE -- "$2" <<<"$1"; }
+
 rift_classify_text() {
   local input="${1:--}" text
   if [ "$input" = "-" ]; then text="$(cat)"; else text="$(cat "$input" 2>/dev/null)"; fi
-  if printf '%s' "$text" | rift_matches - "$RIFT_RE_CONTENT_FILTER"; then echo filtered; return 0; fi
-  if printf '%s' "$text" | rift_matches - "$RIFT_RE_FREE_LIMIT"; then echo wall; return 0; fi
-  if printf '%s' "$text" | rift_matches - "$RIFT_RE_QUOTA_429"; then echo wall; return 0; fi
+  if rift_matches_text "$text" "$RIFT_RE_CONTENT_FILTER"; then echo filtered; return 0; fi
+  if rift_matches_text "$text" "$RIFT_RE_FREE_LIMIT"; then echo wall; return 0; fi
+  if rift_matches_text "$text" "$RIFT_RE_QUOTA_429"; then echo wall; return 0; fi
   echo other
 }
 
