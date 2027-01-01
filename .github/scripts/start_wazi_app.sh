@@ -304,7 +304,7 @@ ensure_xvfb() {
   xvfb_running && return 0
   if ! command -v Xvfb >/dev/null 2>&1; then
     if command -v sudo >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
-      sudo apt-get install -y -qq xvfb >/dev/null 2>&1 || true
+      timeout 600 sudo apt-get install -y -qq xvfb >/dev/null 2>&1 || true
     fi
   fi
   command -v Xvfb >/dev/null 2>&1 || {
@@ -356,7 +356,7 @@ stop_engine_process() {
 }
 
 stop_app() {
-  "$OC_BIN" service stop >/dev/null 2>&1 || true
+  timeout 60 "$OC_BIN" service stop >/dev/null 2>&1 || true   # bounded: a hang here would hold the heal lock
   stop_app_process
   stop_engine_process
   sleep 2
@@ -367,12 +367,14 @@ stop_app() {
 bounce() {
   log "bouncing the Wazi app (engine re-binds through the active exit)..."
   local t0; t0="$(date +%s%3N)"
-  emit_event bounce.begin
+  emit_event bounce.begin "ts:=$t0"
   stop_app
-  launch_app || { emit_event bounce.failed "seconds=$(rift_ms_diff_s "$t0" "$(date +%s%3N)")" "reason=launch"; return 1; }
-  wait_for_service || { emit_event bounce.failed "seconds=$(rift_ms_diff_s "$t0" "$(date +%s%3N)")" "reason=service"; return 1; }
+  local now
+  launch_app || { now="$(date +%s%3N)"; emit_event bounce.failed "ts:=$now" "seconds=$(rift_ms_diff_s "$t0" "$now")" "reason=launch"; return 1; }
+  wait_for_service || { now="$(date +%s%3N)"; emit_event bounce.failed "ts:=$now" "seconds=$(rift_ms_diff_s "$t0" "$now")" "reason=service"; return 1; }
   wait_for_egress_routing
-  emit_event bounce.done "seconds=$(rift_ms_diff_s "$t0" "$(date +%s%3N)")"
+  now="$(date +%s%3N)"
+  emit_event bounce.done "ts:=$now" "seconds=$(rift_ms_diff_s "$t0" "$now")"
 }
 
 # --- live probe ---------------------------------------------------------------
@@ -421,7 +423,7 @@ do_start() {
     case "$RIFT_GATEWAY_STATUS" in
       ok|skipped|routing_off)
         emit_event gateway.ready "port:=$(egress_gateway_port)" "waited_s:=0" "http_code:=$RIFT_GATEWAY_CODE"
-        emit_event service.ready "source=already_running" ;;
+        emit_event service.ready "source=already_running" "waited_s:=0" ;;
       *)
         # The engine answers but its gateway does not: that is not a usable
         # engine, so wait for the gateway as a fresh launch would.
@@ -472,16 +474,21 @@ do_heal() {
   # shared engine three bounces per runner that was waiting (eight runners
   # waited in a live soak; each would have bounced three times).
   local failed_after; failed_after="$(rift_last_event_ms heal.failed)"
-  if [ -n "$failed_after" ] && [ "$failed_after" -ge "$requested_ms" ]; then
+  # ...but only when that failure says something about the exits: a heal that
+  # failed with the wall verdict, and this caller's problem is the wall too.
+  # A heal that failed for another reason, or a caller who wants a bounce
+  # after a non-quota failure, must still run its own.
+  if [ -n "$failed_after" ] && [ "$failed_after" -ge "$requested_ms" ] \
+     && [ "${WAZI_HEAL_CAUSE:-wall}" = "wall" ] && [ "$(rift_last_event_value heal.failed verdict)" = "wall" ]; then
     log "another heal failed after this one was asked for; not repeating it."
     emit_event heal.not_repeated "waited_ms:=$(( $(date +%s%3N) - requested_ms ))" "pid:=$$"
     return 1
   fi
   app_running || { log "app is not running; starting it."; do_start; return $?; }
-  local pass=1 verdict=0 probes=0 last_verdict=other baseline baseline_last pass_ip
+  local pass=1 verdict=0 probes=0 last_verdict=other baseline baseline_last pass_ip now
   local probe_count probe_last probe_ip
   local t0; t0="$(date +%s%3N)"
-  emit_event heal.begin "rotations=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)" "pid:=$$"
+  emit_event heal.begin "ts:=$t0" "rotations=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)" "pid:=$$"
   # While this healer waited for the lock, another process may have finished a
   # heal of the same shared engine. Then the bounce is done: probe, and bounce
   # only if the probe says the engine is still not usable.
@@ -502,7 +509,8 @@ do_heal() {
     probes=$((probes + 1))   # this probe counts too (the verifier compares probes with the probe events)
     if [ "$verdict" -eq 0 ]; then
       log "heal verified by probe alone (the other process did the bounce); $(egress_summary)"
-      emit_event heal.verified "probes:=1" "coalesced:=true" "pid:=$$" "seconds=$(rift_ms_diff_s "$t0" "$(date +%s%3N)")" "rotations=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)"
+      now="$(date +%s%3N)"
+      emit_event heal.verified "ts:=$now" "probes:=1" "coalesced:=true" "pid:=$$" "seconds=$(rift_ms_diff_s "$t0" "$now")" "rotations=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)"
       return 0
     fi
     emit_event heal.coalesced_probe_failed "verdict=$([ "$verdict" -eq 2 ] && echo wall || echo other)" "pid:=$$"
@@ -545,7 +553,8 @@ do_heal() {
     case "$verdict" in
       0)
         log "heal verified (pass ${pass}/${WAZI_HEAL_PASSES}); $(egress_summary)"
-        emit_event heal.verified "probes:=$probes" "seconds=$(rift_ms_diff_s "$t0" "$(date +%s%3N)")" \
+        now="$(date +%s%3N)"
+        emit_event heal.verified "ts:=$now" "probes:=$probes" "seconds=$(rift_ms_diff_s "$t0" "$now")" \
           "rotations:=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)" "pid:=$$"
         return 0
         ;;
@@ -576,8 +585,9 @@ do_heal() {
     pass=$((pass+1))
   done
   log "::error:: heal did not verify after ${WAZI_HEAL_PASSES} pass(es); $(egress_summary)"
-  emit_event heal.failed "probes:=$probes" "verdict=$last_verdict" "passes:=$WAZI_HEAL_PASSES" \
-    "seconds=$(rift_ms_diff_s "$t0" "$(date +%s%3N)")" "rotations:=$(egress_rotations)" \
+  now="$(date +%s%3N)"
+  emit_event heal.failed "ts:=$now" "probes:=$probes" "verdict=$last_verdict" "passes:=$WAZI_HEAL_PASSES" \
+    "seconds=$(rift_ms_diff_s "$t0" "$now")" "rotations:=$(egress_rotations)" \
     "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)" "pid:=$$"
   return 1
 }

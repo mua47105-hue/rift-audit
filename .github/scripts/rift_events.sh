@@ -31,10 +31,19 @@ rift_emit() {
   [ -n "${RIFT_EVENTS_FILE:-}" ] || return 0
   local dir; dir="$(dirname -- "$RIFT_EVENTS_FILE")"
   mkdir -p "$dir" 2>/dev/null || return 0
+  # The caller may pass ts:=<ms> to stamp the event with the reading it used
+  # for a duration in the same event, so the two cannot disagree (on a slow
+  # machine each reading costs a few hundred milliseconds).
   local ts; ts="$(date +%s%3N 2>/dev/null)" || return 0
+  local kv0
+  for kv0 in "$@"; do
+    case "$kv0" in ts:=*) ts="${kv0#ts:=}" ;; esac
+  done
+  [[ "$ts" =~ ^[0-9]+$ ]] || ts="$(date +%s%3N)"
   local json="{\"ts\":${ts},\"event\":\"${event}\""
   local kv k v
   for kv in "$@"; do
+    case "$kv" in ts:=*) continue ;; esac   # consumed above as the event's own timestamp
     if [[ "$kv" == *:=* ]]; then
       k="${kv%%:*}"; v="${kv#*:=}"
       if [[ "$v" =~ ^-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?$ || "$v" == true || "$v" == false || "$v" == null ]]; then

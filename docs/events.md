@@ -30,7 +30,7 @@ only.
 | `service.alive` | when the engine's HTTP port answers | `url`, `waited_s` |
 | `egress.routing` | when `egress.json` reports routing on | `waited_s`, `transport`, `exit_ip` |
 | `gateway.ready` | when the loopback gateway carries traffic | `port`, `waited_s` |
-| `gateway.timeout` | when it does not within `WAZI_GATEWAY_WAIT_S` | `port`, `waited_s`, `last_code` |
+| `gateway.timeout` | when it does not within `WAZI_SERVICE_WAIT_S` | `port`, `waited_s`, `last_code` (a number when the code is numeric) |
 | `probe` | every probe, in start and in heal | `phase` (`start` or `heal`), `verdict` (`ok`, `wall`, `other`), `rc`, `seconds`, `pass`, and on a failure `out_bytes` |
 | `start.ready` | start passed its probe | `pass`, `seconds`, `rotations`, `transport`, `exit_ip` |
 | `start.failed` | start used all its passes | `passes`, `seconds`, `transport`, `exit_ip` |
@@ -167,5 +167,7 @@ A bounce also kills every turn in flight, and the engine refuses tunnels for
   that lands on the same exit does not extend anything.
 
 When several runners write to one events file, their events interleave;
-heal events never do, because of the lock. `pid` on the heal events says
+the events of two heals never do, because of the lock (`heal.lock_timeout`
+is the exception: a healer that gave up waiting writes it while the lock
+holder is still healing). `pid` on the heal events says
 which process each heal was.

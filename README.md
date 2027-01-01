@@ -34,10 +34,12 @@ engine and the egress, and orchestrates around it.
 > failure is retried once), F3 ("healthy" requires the egress gateway to accept a tunnel, not
 > just the engine port), F4 (a 600 s rotation wait, skipped at once when the exit already
 > changed), F6 (a run stops after 3 *consecutive* failures; a success resets the count). F5 is
-> not addressed. **Proven:** 22 harness cases against a fake runtime; the builder's 150/150
+> not addressed. **Proven:** the harness in `scripts/test_quota_heal.sh` (43 cases) against a
+> fake runtime, here and in this repository's CI on GitHub runners; the builder's 150/150
 > hammer receipt (4 heals); and on 2027-01-01 a real quota wall healed live in 70 s, where the
 > first WARP exit was itself out of quota and only a second pass recovered.
-> **Not proven:** the merged scripts on a GitHub runner.
+> **Not proven:** a live quota run on a GitHub runner. The app itself has only run in one Linux
+> sandbox; see [docs/soak](docs/soak/README.md) for what eight concurrent tasks did to it.
 >
 > **Phase 2 (same branch): the phone link exists and was verified live.** A relay, a bridge
 > attached to the engine, and a phone simulator under `rift/` — see [rift/README.md](rift/README.md).

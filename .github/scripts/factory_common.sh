@@ -237,28 +237,61 @@ if best is not None:
 PY
 }
 
-# rift_quota_pause_s <engine events file> [byte_offset] -> seconds to wait for
-#   the free window to reset, or nothing when waiting is not the answer.
+# rift_last_event_value <event> <key> -> the key's value on the newest event
+#   of that name in the events file (a number, true/false or a string), or
+#   nothing.
+rift_last_event_value() {
+  python3 -I - "${RIFT_EVENTS_FILE:-${RIFT_RUN_DIR:-/tmp/wazi-smoke}/events.jsonl}" "$1" "$2" <<'PY' 2>/dev/null
+import json
+import sys
+
+name, key, newest, value = sys.argv[2], sys.argv[3], None, None
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        for line in handle:
+            if '"' + name + '"' not in line:
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(event, dict) and event.get("event") == name and isinstance(event.get("ts"), int):
+                if newest is None or event["ts"] >= newest:
+                    newest, value = event["ts"], event.get(key)
+except OSError:
+    pass
+if value is not None:
+    print(value if isinstance(value, (int, float, bool, str)) else json.dumps(value))
+PY
+  return 0
+}
+
+# rift_quota_pause_s <engine events file> [byte_offset] [wall_ms] -> seconds to
+#   wait for the free window to reset, or nothing when waiting is not the answer.
 #   The free tier is a window of about an hour per exit. Once every exit the
 #   app can reach is spent, bouncing only costs gateway downtime; the window
-#   has to reset. The provider says when (retryAfterMs); a pause is taken only
-#   when that is at least WAZI_QUOTA_PAUSE_MIN_MS (600000) away, lasts until
-#   then less WAZI_QUOTA_PAUSE_MARGIN_S (60), and is capped at
-#   WAZI_QUOTA_PAUSE_MAX_S (5400; 0 disables pausing).
+#   has to reset. The provider says when (retryAfterMs, counted from the wall
+#   hit at wall_ms); the time spent on heals since then is already behind us.
+#   A pause is taken only when the reset is at least WAZI_QUOTA_PAUSE_MIN_MS
+#   (600000) away at the wall, lasts until then less WAZI_QUOTA_PAUSE_MARGIN_S
+#   (60), and is capped at WAZI_QUOTA_PAUSE_MAX_S (5400; 0 disables pausing).
 rift_quota_pause_s() {
-  local after pause_s
+  local after pause_s since_ms now_ms
   [ "${WAZI_QUOTA_PAUSE_MAX_S:-5400}" -gt 0 ] 2>/dev/null || return 1
   after="$(rift_retry_after_ms "$1" "${2:-0}")"
   [ -n "$after" ] || return 1
   [ "$after" -ge "${WAZI_QUOTA_PAUSE_MIN_MS:-600000}" ] 2>/dev/null || return 1
-  pause_s=$(( after / 1000 - ${WAZI_QUOTA_PAUSE_MARGIN_S:-60} ))
+  since_ms="${3:-}"; now_ms="$(date +%s%3N)"
+  [ -n "$since_ms" ] && [ "$since_ms" -le "$now_ms" ] 2>/dev/null || since_ms="$now_ms"
+  pause_s=$(( (after - (now_ms - since_ms)) / 1000 - ${WAZI_QUOTA_PAUSE_MARGIN_S:-60} ))
   [ "$pause_s" -gt 0 ] 2>/dev/null || return 1
   [ "$pause_s" -le "${WAZI_QUOTA_PAUSE_MAX_S:-5400}" ] || pause_s="${WAZI_QUOTA_PAUSE_MAX_S:-5400}"
   echo "$pause_s"
 }
 
 # rift_app_search_unhealthy -> exit 0 when the app's last exit search ended
-#   without a healthy exit. The app writes its searches to WAZI_APP_LOG:
+#   without a healthy exit. The whole log is read (up to 1 MB): a search
+#   writes more than a tail's worth. The app writes its searches to WAZI_APP_LOG:
 #   candidate exits with a verdict each, then "rotation finished" with
 #   healthy: true or false. After healthy: false no rotation comes from the
 #   app until it is asked again, so waiting for one is pointless; a bounce
@@ -271,7 +304,7 @@ try:
     with open(sys.argv[1], encoding="utf-8", errors="replace") as handle:
         handle.seek(0, 2)
         size = handle.tell()
-        handle.seek(max(0, size - 8192))
+        handle.seek(max(0, size - 1048576))   # the whole log for any real search; a cap only against a runaway file
         tail = handle.read()
 except OSError:
     sys.exit(1)

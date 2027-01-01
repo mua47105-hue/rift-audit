@@ -137,6 +137,18 @@ def main() -> int:
         state = "stopped (" + str(w["stopped"]) + ")" if w["stopped"] else ("finished" if w["summary"] else "running")
         print(f"  pid {pid}: turns ok={w['ok']} lost={w['failed']} walls={w['walls']} retries={w['retries']} "
               f"(collateral {w['collateral']}) fresh exits={w['fresh']}  {state}")
+    slot_waits = sorted(e.get("waited_s", 0) for e in events if e["event"] == "turn.slot_taken")
+    if slot_waits:
+        print(f"turn slots: {len(slot_waits)} taken; {sum(1 for w in slot_waits if w)} after a wait; "
+              f"median wait {slot_waits[len(slot_waits) // 2]}s, longest {slot_waits[-1]}s; "
+              f"sum of waits {sum(slot_waits)}s")
+    pauses = [e for e in events if e["event"] == "run.quota_pause"]
+    for e in pauses:
+        print(f"QUOTA PAUSE at {fmt_s(e['ts'] - t0)}: unit={e.get('unit')} seq={e.get('seq')} pid={e.get('pid')} "
+              f"retry_after_ms={e.get('retry_after_ms')} pause_s={e.get('pause_s')}")
+    stalls = [e for e in events if e["event"] == "rotation.stalled"]
+    if stalls:
+        print(f"rotation waits that stopped because the app's own search had given up: {len(stalls)}")
     stops = [e for e in events if e["event"] == "run.stopped"]
     for e in stops:
         print(f"RUN STOPPED at {fmt_s(e['ts'] - t0)}: {e.get('reason')} at call {e.get('at_call')} consecutive_fails={e.get('consecutive_fails')}")

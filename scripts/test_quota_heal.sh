@@ -48,6 +48,18 @@ case_end() {
   # What the fake engine served in this case, kept per case: later cases
   # reuse the same log file, and this is the first thing to look at when one fails.
   [ -f "$T/opencode.log" ] && cp -f "$T/opencode.log" "$T/opencode-$(printf '%02d' "$CASE_N").log"
+  # The repository's strict verifier on everything this case wrote. A script
+  # that writes an event its own verifier rejects fails here, at once.
+  # (A case whose stream is intentionally incomplete sets RIFT_EVENTS_PARTIAL=1.)
+  if [ -z "${RIFT_EVENTS_PARTIAL:-}" ] && [ -s "$EVENTS" ] && [ "$CASE_FAILED" -eq 0 ]; then
+    verdict_out="$(python3 -I scripts/events_evidence.py "$EVENTS" 2>&1)"
+    if [ $? -eq 0 ]; then CHECKS=$((CHECKS + 1)); else
+      CHECKS=$((CHECKS + 1)); CASE_FAILED=1
+      echo "    FAIL the strict verifier rejects this case's events:"
+      printf '%s\n' "$verdict_out" | grep -v "^heal:" | sed 's/^/      /'
+    fi
+  fi
+  RIFT_EVENTS_PARTIAL=""
   if [ "$CASE_FAILED" -eq 0 ]; then PASS=$((PASS + 1)); echo "PASS  ${CASE_TITLE}"
   else FAIL=$((FAIL + 1)); echo "FAIL  ${CASE_TITLE}"; fi
 }
@@ -180,10 +192,16 @@ rift_fake_heal_verified() {   # "+heal" on a behaviour: another runner's heal ve
     "$(date +%s%3N)" >> "$RIFT_EVENTS_FILE"
 }
 rift_fake_rotate() {   # the app's watchdog: a new exit becomes active (optionally a little later)
+  local ips ip
+  ips="$(rift_fake_ctl_get rotate_ips "")"      # a fixed pool to cycle through, when a case sets one
+  if [ -n "$ips" ]; then
+    ip="$(printf '%s\n' $ips | sed -n "$(( ( $(rift_fake_ctl_get rotate_n 0) % $(printf '%s\n' $ips | wc -l) ) + 1 ))p")"
+    printf 'rotate_n=%s\n' "$(( $(rift_fake_ctl_get rotate_n 0) + 1 ))" >> "$FAKE_DIR/ctl"
+  fi
   if [ "${FAKE_ROTATE_DELAY:-0}" = "0" ]; then
-    python3 -I "$FAKE_DIR/bin/egressctl" "$EGRESS_JSON" rotate >/dev/null 2>&1 || true
+    python3 -I "$FAKE_DIR/bin/egressctl" "$EGRESS_JSON" rotate $ip >/dev/null 2>&1 || true
   else
-    ( sleep "$FAKE_ROTATE_DELAY"; python3 -I "$FAKE_DIR/bin/egressctl" "$EGRESS_JSON" rotate ) >/dev/null 2>&1 &
+    ( sleep "$FAKE_ROTATE_DELAY"; python3 -I "$FAKE_DIR/bin/egressctl" "$EGRESS_JSON" rotate $ip ) >/dev/null 2>&1 &
   fi
 }
 rift_fake_pop() {   # <queue> : first line of the queue file, then remove it; "ok" when empty
@@ -1275,7 +1293,7 @@ case_end
 case_begin "concurrency: a heal that failed while others were waiting for the lock is not repeated by them"
 rt_fresh; mode_pattern
 : > "$T/opencode.log"; : > "$EVENTS"
-queue probe fail fail fail
+queue probe wall wall wall       # the probes say: no exit has quota
 rt_set WAZI_HEAL_PASSES 2
 rt_set WAZI_BURNED_EXIT_IP "$(egress get ip)"
 run_rt start_wazi_app.sh heal > "$T/heal-fails.log" 2>&1 &
@@ -1285,11 +1303,105 @@ sleep 1      # the first healer holds the lock
 run_rt start_wazi_app.sh heal > "$T/heal-waits.log" 2>&1; rc=$?
 wait $H; rc_h=$?
 check_eq "the first heal fails (exit 1)" 1 "$rc_h"
+check "the first heal failed with the wall verdict" ev has heal.failed "verdict=wall"
 check_eq "the waiting heal fails too (exit 1), without probing again" 1 "$rc"
 check_grep "log: it says why" "$T/heal-waits.log" "another heal failed after this one was asked for; not repeating it"
 check "events: one heal.failed by the first healer, one heal.not_repeated by the second" \
   ev subseq heal.failed heal.not_repeated
-check_eq "the engine was probed only by the first healer (two passes)" "fail fail" "$(grep 'queue=probe' "$T/opencode.log" | sed -E 's/.*behaviour=//' | tr '\n' ' ' | sed 's/ $//')"
+check_eq "the engine was probed only by the first healer (two passes, both the wall)" "wall wall" "$(grep 'queue=probe' "$T/opencode.log" | sed -E 's/.*behaviour=//' | tr '\n' ' ' | sed 's/ $//')"
+case_end
+
+# ---- case E: "a fresh exit" means one this turn has not used, not merely a different one ---------------
+case_begin "agent task: an app that alternates between two burned exits does not make attempts free (run_agent_task.sh)"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"
+rt_set TASK_PROMPT "Exercise the fake engine."
+rt_set TASK_TURNS 1
+rt_set TASK_HEAL_RETRIES 1
+rt_set TASK_ARTIFACT_DIR "$T/task-alternate"
+ctl rotate_ips "198.51.100.61 198.51.100.62"      # the real app cycles through a small pool this way
+ctl rotate_n 0
+queue turn wall+rotate wall+rotate wall+rotate wall+rotate ok
+queue probe ok ok ok ok
+run_rt run_agent_task.sh > "$T/task-alternate.log" 2>&1; rc=$?
+check_eq "runner exits 1 (bounded: after the two exits were each used once, no attempt was free)" 1 "$rc"
+check_grep "run log: the turn failed after four attempts (one, one free per exit, then the two it was allowed)" "$T/task-alternate.log" 'turn 1/1: FAILED after 4 attempts'
+check "events: exactly two fresh exits announced (one per exit in the pool), never a third" ev countwhere turn.fresh_exit seq=1 2
+check_eq "turns ran as planned (four walls, each onto an exit this turn had already burned or then burned)" \
+  "wall+rotate wall+rotate wall+rotate wall+rotate" "$(turns_seen)"
+ctl rotate_ips ""
+case_end
+
+# ---- case D1: the pause arithmetic counts the time already spent since the wall ---------------------
+case_begin "rift_quota_pause_s: the pause ends when the window resets, less the time already spent on the heal"
+printf '{"type":"error","error":{"type":"provider.free-limit","status":429,"retryAfterMs":600000}}\n' > "$T/turn-pause.jsonl"
+pause_got="$( ( source .github/scripts/factory_common.sh; WAZI_QUOTA_PAUSE_MAX_S=5400 WAZI_QUOTA_PAUSE_MARGIN_S=60 rift_quota_pause_s "$T/turn-pause.jsonl" 0 "$(( $(date +%s%3N) - 500000 ))" ) )"
+check "10 minutes to reset, 500 s already spent, 60 s margin -> 40 s (39 or 40: the milliseconds spent in between)" \
+  bash -c '[ "$1" -ge 39 ] && [ "$1" -le 40 ]' _ "$pause_got"
+check_eq "the reset already passed during the heal -> no pause" "" "$( ( source .github/scripts/factory_common.sh; WAZI_QUOTA_PAUSE_MAX_S=5400 rift_quota_pause_s "$T/turn-pause.jsonl" 0 "$(( $(date +%s%3N) - 600000 ))" ) )"
+case_end
+
+# ---- case D2: a heal that failed for a non-quota reason is not "no quota" --------------------------
+case_begin "agent task: a heal that failed for a non-quota reason does not pause the turn for a window reset (run_agent_task.sh)"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"
+rt_set TASK_PROMPT "Exercise the fake engine."
+rt_set TASK_TURNS 1
+rt_set TASK_HEAL_RETRIES 0
+rt_set TASK_ARTIFACT_DIR "$T/task-pause-other"
+rt_set WAZI_QUOTA_PAUSE_MAX_S 4
+rt_set WAZI_HEAL_PASSES 2
+ctl retry_after_ms 600000             # the provider did say when the window resets...
+queue turn wall                       # ...but the heal's probes fail for another reason
+queue probe fail fail
+run_rt run_agent_task.sh > "$T/task-pause-other.log" 2>&1; rc=$?
+check_eq "runner exits 1" 1 "$rc"
+check_grep "run log: the turn failed after its one attempt" "$T/task-pause-other.log" 'turn 1/1: FAILED after 1 attempts'
+check "events: the heal failed for a non-quota reason" ev has heal.failed "verdict=other"
+check "events: no pause (quota may well exist)" ev notype run.quota_pause
+ctl retry_after_ms ""
+case_end
+
+# ---- case F: a failed heal is repeated when its failure says nothing about the exits ------------------
+case_begin "concurrency: a heal that failed for a non-quota reason IS repeated by those who waited for it"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"; : > "$EVENTS"
+queue probe fail fail ok ok ok ok
+rt_set WAZI_HEAL_PASSES 2
+rt_set WAZI_BURNED_EXIT_IP "$(egress get ip)"
+run_rt start_wazi_app.sh heal > "$T/heal-fails-other.log" 2>&1 &
+H=$!
+sleep 1      # the first healer holds the lock and fails its two probes with "fail" (not the wall)
+( sleep 1; egress rotate 198.51.100.73 >/dev/null ) &
+run_rt start_wazi_app.sh heal > "$T/heal-waits-other.log" 2>&1; rc=$?
+wait $H; rc_h=$?
+check_eq "the first heal fails (exit 1, verdict other)" 1 "$rc_h"
+check_eq "the waiting heal runs its own passes and succeeds (exit 0)" 0 "$rc"
+check "events: no heal.not_repeated" ev notype heal.not_repeated
+check "events: the second healer bounced and verified" ev subseq heal.failed heal.begin bounce.begin probe heal.verified
+check_eq "the engine was probed by both healers (fail, fail, ok)" "fail fail ok" "$(grep 'queue=probe' "$T/opencode.log" | sed -E 's/.*behaviour=//' | tr '\n' ' ' | sed 's/ $//')"
+case_end
+
+# ---- case G2: a finished search WITH a healthy exit must not stall the wait ------------------------
+case_begin "heal: the app's own exit search ended with a healthy exit -> the wait goes on as usual (no stall)"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"; : > "$EVENTS"
+rt_set WAZI_BURNED_EXIT_IP "$(egress get ip)"
+queue probe ok
+cat > "$T/wazi-app.log" <<'APPLOG'
+[egress] rotation finished {
+  healthy: true,
+  transport: 'WARP built-in (WireGuard)',
+  ip: '198.51.100.5'
+}
+APPLOG
+run_rt start_wazi_app.sh heal > "$T/heal-nostall.log" 2>&1; rc=$?
+check_eq "heal exits 0" 0 "$rc"
+check "events: no rotation.stalled" ev notype rotation.stalled
+check "events: the wait ran to its timeout (8 s), then bounced and verified" \
+  ev subseq rotation.wait.begin rotation.timeout bounce.begin probe heal.verified
+check_grep "log: the stall reason is not claimed" "$T/heal-nostall.log" 'no rotation observed'
+check_not_grep "log: no stall message" "$T/heal-nostall.log" 'own exit search ended without a healthy exit'
 case_end
 
 # ---- case C1: two runners hit the wall at the same moment ---------------------------------------
@@ -1380,6 +1492,12 @@ case_begin "rift_ms_diff_s: a clock that stepped backwards never yields a negati
 ( source .github/scripts/rift_events.sh
   [ "$(rift_ms_diff_s 1000500 1000000)" = "0.0" ] && [ "$(rift_ms_diff_s 1000000 1002500)" = "2.5" ] )
 check "a reading 0.5 s before its start is 0.0; a normal one is unaffected" test $? -eq 0
+# An event stamped with the reading behind its duration: the two cannot disagree.
+( export RIFT_EVENTS_FILE="$T/stamp.jsonl"; : > "$RIFT_EVENTS_FILE"; source .github/scripts/rift_events.sh
+  t0=1700000000000; now=1700000002500
+  rift_emit probe.done "ts:=$now" "seconds=$(rift_ms_diff_s "$t0" "$now")" )
+check "rift_emit ts:=<ms> stamps the event with that reading and does not write a ts field" \
+  grep -qE '^\{"ts":1700000002500,"event":"probe.done","seconds":2.5\}$' "$T/stamp.jsonl"
 case_end
 
 # ---- case: the event stream is well-formed and carries no secret ---------------------------------

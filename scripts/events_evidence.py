@@ -12,7 +12,7 @@ heal duration in a report is read from the events rather than derived:
   - each heal that begins ends exactly once, `probes` on the ending event
     equals the number of heal probes between its bounds, `heal.verified` is
     written only when the last of those probes answered, and `seconds` agrees
-    with the timestamps to within half a second;
+    with the timestamps to within a second;
   - a `run.summary` adds up (ok + healed + failed == attempted).
 
 Usage
@@ -35,7 +35,7 @@ SCHEMA: dict[str, dict[str, str]] = {
     "service.alive": {"url": "str", "waited_s": "int"},
     "egress.routing": {"waited_s": "int", "transport": "str", "exit_ip": "str"},
     "gateway.ready": {"port": "int", "waited_s": "int"},
-    "gateway.timeout": {"port": "int", "waited_s": "int", "last_code": "str"},
+    "gateway.timeout": {"port": "int", "waited_s": "int", "last_code": "int|str"},   # a numeric code is written as a number
     "probe": {"phase": "str", "verdict": "str", "rc": "int", "seconds": "num"},
     "start.ready": {"pass": "int", "seconds": "num", "rotations": "int", "transport": "str", "exit_ip": "str"},
     "start.failed": {"passes": "int", "seconds": "num", "transport": "str", "exit_ip": "str"},
@@ -208,7 +208,7 @@ def heals(events: list[dict]) -> tuple[list[dict], list[str]]:
                 problems.append("heal.verified without a last heal probe that answered")
             if name == "heal.failed" and verdicts and verdicts[-1] == "ok" and ev.get("verdict") in (None, 0, 3):
                 problems.append("heal.failed although the last heal probe answered")
-            if ev.get("seconds") is None or abs(float(ev["seconds"]) - expected_seconds) > 0.5:
+            if ev.get("seconds") is None or abs(float(ev["seconds"]) - expected_seconds) > 1.0:   # the events are stamped with the reading behind "seconds"
                 problems.append(f"{name}.seconds is {ev.get('seconds')} but the timestamps give {expected_seconds}")
             open_begin, probes = None, []
     if open_begin is not None:

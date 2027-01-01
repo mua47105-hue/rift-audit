@@ -178,7 +178,7 @@ log "app state before the run:"
 bash .github/scripts/start_wazi_app.sh status 2>&1 | sed 's/^/  | /' || true
 
 ROTS_START="$(egress_rotations)"
-OK=0; HEALED=0; FAILED=0; FIRST_HEAL_AT=""
+OK=0; HEALED=0; FAILED=0; STARTED=0; FIRST_HEAL_AT=""
 TRANSIENT_RETRIES=0
 CONSECUTIVE_FAILURES=0; BREAKER_OPEN=0
 START_TS="$(date +%s)"
@@ -199,6 +199,8 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
   attempt=1
   max_attempts=$(( TASK_HEAL_RETRIES + 1 ))
   turn_ok=0 retried=0 last_verdict=other heal_time=0 runs=0 collateral_retried=0 pauses=0 fresh_exit=0
+  burned_ips="" turn_healed=0      # the exits this turn hit the wall on; whether a heal rescued it
+  STARTED=$((STARTED + 1))
 
   while [ "$attempt" -le "$max_attempts" ]; do
     turn_start="$(date +%s)"; attempt_start_ms="$(date +%s%3N)"
@@ -256,36 +258,48 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
 
     if [ "$verdict" -eq 2 ]; then
       emit_event wall.hit "pid:=$$" "unit=turn" "seq:=$turn" "rotations=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)"
+      wall_ms="$(date +%s%3N)"
+      burned_ips="$burned_ips $ip_before"
+      turn_healed=1
       printf '[agent-task] turn %d/%d: free-tier window hit — app self-heal engaged\n' \
         "$turn" "$TASK_TURNS"
       [ -z "$FIRST_HEAL_AT" ] && FIRST_HEAL_AT="turn ${turn}"
       heal_t0="$(date +%s)"
-      fresh_exit=0
+      fresh_exit=0 no_quota=0
       if WAZI_BURNED_EXIT_IP="$ip_before" factory_wazi_app_heal; then
-        HEALED=$((HEALED+1))
         heal_time=$((heal_time + $(date +%s) - heal_t0))
         own_heal_ms="$(date +%s%3N)"
-        # fall through: same turn, same model. When the heal brought an exit
-        # this turn had not used, the next attempt starts clean: it does not
+        # fall through: same turn, same model. "A fresh exit" means one this
+        # turn has not hit the wall on: the app cycles through a small pool,
+        # and an exit the turn burned earlier is not fresh because it differs
+        # from the last one. Then the next attempt starts clean: it does not
         # use up one of TASK_HEAL_RETRIES while the turn's heal budget lasts.
         # (Live, eight workers on one exit: a turn lost all four attempts
         # while every heal verified.)
-        if [ "$(egress_exit_ip)" != "$ip_before" ]; then
-          fresh_exit=1
+        now_exit="$(egress_exit_ip)"
+        case " $burned_ips " in *" $now_exit "*) ;; *) fresh_exit=1 ;; esac
+        if [ "$fresh_exit" -eq 1 ]; then
           if [ "$TASK_HEAL_TIME_BUDGET_S" -gt 0 ] && [ "$heal_time" -lt "$TASK_HEAL_TIME_BUDGET_S" ]; then
             max_attempts=$((max_attempts + 1))
-            emit_event turn.fresh_exit "pid:=$$" "seq:=$turn" "attempt:=$attempt" "exit_ip=$(egress_exit_ip)" \
+            emit_event turn.fresh_exit "pid:=$$" "seq:=$turn" "attempt:=$attempt" "exit_ip=$now_exit" \
               "heal_s:=$heal_time" "budget_s:=$TASK_HEAL_TIME_BUDGET_S"
           fi
+        else
+          no_quota=1   # the probe passed on an exit this turn already burned: not quota for a whole turn
         fi
       else
         heal_time=$((heal_time + $(date +%s) - heal_t0))
+        # The heal failed. That means "no exit has quota" only when its probes
+        # said so (verdict wall); a heal that failed for another reason says
+        # nothing about the exits, and pausing then would sleep for an hour on
+        # an engine that has quota.
+        [ "$(rift_last_event_value heal.failed verdict)" = "wall" ] && no_quota=1
       fi
-      # No exit with quota left (the heal failed, or landed on the one just
-      # burned) and the provider said when the window resets: wait for that
-      # instead of bouncing in circles. The pause is free and bounded per turn.
-      if [ "$fresh_exit" -eq 0 ] && [ "$pauses" -lt "$TASK_QUOTA_PAUSES_PER_TURN" ]; then
-        pause_s="$(rift_quota_pause_s "$turn_event_log" "$event_offset")"
+      # No exit with quota left and the provider said when the window resets:
+      # wait for that instead of bouncing in circles. The pause is free and
+      # bounded per turn.
+      if [ "$no_quota" -eq 1 ] && [ "$pauses" -lt "$TASK_QUOTA_PAUSES_PER_TURN" ]; then
+        pause_s="$(rift_quota_pause_s "$turn_event_log" "$event_offset" "$wall_ms")"
         if [ -n "$pause_s" ]; then
           pauses=$((pauses + 1))
           retry_after_ms="$(rift_retry_after_ms "$turn_event_log" "$event_offset")"
@@ -341,8 +355,10 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
       fi
       # Otherwise bounce via heal. No rotation is coming for a non-quota
       # failure, so cap that wait. Any bounce serves this caller.
+      bounce_t0="$(date +%s)"
       WAZI_HEAL_CAUSE=transient WAZI_BURNED_EXIT_IP="$ip_before" factory_wazi_app_heal "$WAZI_BOUNCE_ROTATION_WAIT_S" || true
       own_heal_ms="$(date +%s%3N)"
+      heal_time=$((heal_time + $(date +%s) - bounce_t0))   # this heal counts against the budget too
     fi
     # Last resort on the final allowed attempt: drop to a lighter model
     # variant (or the catalog-resolved fallback) so one stuck model family
@@ -361,7 +377,9 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
   done
 
   if [ "$turn_ok" -eq 1 ]; then
-    OK=$((OK+1))
+    # ok = answered without a heal; healed = answered after one (the summary
+    # event must add up: ok + healed + failed == attempted).
+    if [ "$turn_healed" -eq 1 ]; then HEALED=$((HEALED+1)); else OK=$((OK+1)); fi
     CONSECUTIVE_FAILURES=0
     emit_event call "pid:=$$" "unit=turn" "seq:=$turn" "attempt:=$attempt" "verdict=ok" "rc:=0" "seconds=$turn_elapsed" "rotations=$(egress_rotations)"
     PREV_TAIL="$(turn_output_tail)"
@@ -370,7 +388,7 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
     CONSECUTIVE_FAILURES=$((CONSECUTIVE_FAILURES+1))
     PREV_TAIL=""
     emit_event call.failed "pid:=$$" "unit=turn" "seq:=$turn" "verdict=$last_verdict" "consecutive_fails:=$CONSECUTIVE_FAILURES" \
-      "attempts:=$attempt"
+      "attempts:=$runs"
     printf '[agent-task] turn %d/%d: FAILED after %d attempts\n' \
       "$turn" "$TASK_TURNS" "$max_attempts"
     tail -5 "$turn_error_log" 2>/dev/null | sed 's/^/  | /' >&2 || true
@@ -394,7 +412,7 @@ ROTS_END="$(egress_rotations)"
 ELAPSED=$(( $(date +%s) - START_TS ))
 {
   echo "=== Wazi agent task summary ==="
-  echo "task_turns_ok: ${OK}/${TASK_TURNS}"
+  echo "task_turns_ok: $((OK + HEALED))/${TASK_TURNS}"
   echo "turns_healed_after_rotation: ${HEALED}"
   echo "turns_failed: ${FAILED}"
   echo "transient_retries: ${TRANSIENT_RETRIES}"
@@ -412,13 +430,13 @@ ELAPSED=$(( $(date +%s) - START_TS ))
     echo "VERDICT: FAIL — ${FAILED} turn(s) failed even after app self-healing."
   fi
 } | tee "$TASK_ARTIFACT_DIR/summary.txt"
-emit_event run.summary "pid:=$$" "unit=turn" "ok:=$OK" "healed:=$HEALED" "failed:=$FAILED" "attempted:=$((turn-1))" "calls:=$TASK_TURNS" \
+emit_event run.summary "pid:=$$" "unit=turn" "ok:=$OK" "healed:=$HEALED" "failed:=$FAILED" "attempted:=$STARTED" "calls:=$TASK_TURNS" \
   "rotations_start=$ROTS_START" "rotations_end=$ROTS_END" "elapsed_s:=$ELAPSED" \
   "stopped:=$([ "$BREAKER_OPEN" -eq 1 ] && echo true || echo false)" "transient_retries:=$TRANSIENT_RETRIES"
 
 append_step_summary "Wazi Agent Task" \
   "$([ "$FAILED" -eq 0 ] && echo PASS || echo FAIL)" \
-  "turns: ${OK}/${TASK_TURNS} ok, ${HEALED} healed" \
+  "turns: $((OK + HEALED))/${TASK_TURNS} ok, ${HEALED} healed" \
   "rotations ${ROTS_START}->${ROTS_END}; elapsed ${ELAPSED}s; exits $(egress_exits)" \
   || true
 
