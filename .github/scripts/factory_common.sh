@@ -3,7 +3,8 @@ set -uo pipefail
 
 # --- Shared library for the Wazi Code CI template -----------------------------
 # Everything here is project-agnostic: model policy, one attached engine call,
-# quota self-heal, rate-limit detection, artifact/log helpers.
+# quota self-heal, rate-limit detection, artifact/log helpers, the quota/rate
+# pattern table, the egress-state readers and the event emitter.
 #
 # The issue-drain stop-condition machinery (lane scopes, P0/P1/P2 severity
 # queries, shared drain decisions) that this library carried in the original
@@ -16,9 +17,35 @@ set -uo pipefail
 # is never hardcoded, so an unlisted/renamed model can never be selected.
 FACTORY_BASE_MODEL="opencode/deepseek-v4.1-flash-free"
 
+# --- Engine binary ------------------------------------------------------------
+# One resolver for every script. An explicit OC_BIN wins (tests point it at a
+# fake); otherwise the install script's hard-gated binary is preferred over
+# anything else an image may put on PATH.
+rift_resolve_oc_bin() {
+  if [ -n "${OC_BIN:-}" ]; then
+    return 0
+  fi
+  if [ -x "$HOME/.local/bin/opencode" ]; then
+    OC_BIN="$HOME/.local/bin/opencode"
+  elif command -v opencode >/dev/null 2>&1; then
+    OC_BIN="$(command -v opencode)"
+  else
+    OC_BIN="$HOME/.local/bin/opencode"
+  fi
+}
+rift_resolve_oc_bin
+
+# The builder's libraries: the event writer (docs/events.md) and the one
+# quota pattern table. Every script that sources this file gets both.
+# shellcheck source=rift_events.sh
+# shellcheck source=rift_patterns.sh
+SCRIPT_DIR_FC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$SCRIPT_DIR_FC/rift_events.sh"
+. "$SCRIPT_DIR_FC/rift_patterns.sh"
+
 # Emit the live `opencode models` catalog (empty string when unavailable).
 factory_models_catalog() {
-  opencode models 2>/dev/null || true
+  "$OC_BIN" models 2>/dev/null || true
 }
 
 # Resolve the Muse Amber free fallback from the live catalog: prefer a 1.1
@@ -70,6 +97,197 @@ next_variant_fallback() {
   esac
 }
 
+# --- Quota classification ------------------------------------------------------
+# ONE table decides what counts as the free-tier wall: rift_patterns.sh. A bare
+# 429 is not the wall there unless free or quota wording sits near it, and a
+# content-filter refusal is told apart first, because a refused reply says
+# nothing about the window.
+
+# classify_output <file...>  ->  prints one of free_limit | filtered | other
+#   The files are read together and classified once: a check that read stdin
+#   would leave nothing for the next one.
+classify_output() {
+  local text
+  text="$(cat "$@" 2>/dev/null)"
+  case "$(printf '%s' "$text" | rift_classify_text -)" in
+    wall) echo free_limit ;;
+    filtered) echo filtered ;;
+    *) echo other ;;
+  esac
+  return 0
+}
+
+rift_int() {
+  case "$1" in
+    ''|*[!0-9]*) printf '%s\n' "$2" ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+
+# --- Events ----------------------------------------------------------------------
+# emit_event <name> [key=value ...] [key:=number ...]
+#   One JSON object per line in the schema of docs/events.md, written by
+#   rift_emit (rift_events.sh). `key:=<number>` is written unquoted, every
+#   other value as a string. Observability only: it never fails the caller.
+#
+#   SECURITY: egress.json holds a loopback proxy URL with a password. NEVER
+#   pass raw values from that file (proxyUrl, the gateway URL); only transport,
+#   exit_ip and counts. rift_emit redacts credential-shaped fields as a last
+#   line of defence, so one slip cannot leak a secret into the event stream.
+emit_event() {
+  rift_emit "$@"
+  return 0
+}
+
+# rift_last_event_epoch <event...>
+#   Prints the epoch second of the newest event with any of the given names in
+#   the events file, or nothing when there is none. Lets a run learn about a
+#   heal or rotation an EARLIER process performed (e.g. the start step's bounce).
+rift_last_event_epoch() {
+  python3 - "${RIFT_EVENTS_FILE:-${RIFT_RUN_DIR:-/tmp/wazi-smoke}/events.jsonl}" "$@" <<'PY' 2>/dev/null || true
+import json
+import sys
+
+path, names = sys.argv[1], set(sys.argv[2:])
+newest = None
+try:
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(event, dict):
+                continue
+            stamp = event.get("ts")
+            if event.get("event") in names and isinstance(stamp, (int, float)):
+                newest = stamp if newest is None else max(newest, stamp)
+except OSError:
+    pass
+if newest is not None:
+    print(int(newest // 1000))
+PY
+  return 0
+}
+
+
+# --- Egress state readers -----------------------------------------------------------
+# The app's egress.json is the ground truth for egress state. Every reader goes
+# through egress_read so one override (EGRESS_JSON) moves all of them. Only the
+# non-secret fields are ever read: routing, autoRotate, gatewayPort, rotations[],
+# history[], active.transport and active.ip. The password-bearing proxyUrl in
+# `active` is never touched.
+egress_read() {
+  # egress_read <mode> with mode one of:
+  #   count      number of entries in rotations[] (-1 when unreadable)
+  #   last       newest entry of rotations[] ("" when none or unreadable)
+  #   ip         active.ip ("" when unset or unreadable)
+  #   transport  active.transport ("" when unset or unreadable)
+  #   routing    yes | no
+  #   port       gatewayPort ("" when unset or unreadable)
+  #   exits      unique exit IPs from history[] then active.ip; "direct" when none
+  #   summary    one-line human summary (what egress_summary prints)
+  #   state      "<count>|<last>|<ip>|<transport>" for the rotation poll loop
+  python3 - "${EGRESS_JSON:-$HOME/.config/ai.wazicode.desktop/egress/egress.json}" "$1" <<'PY'
+import json
+import sys
+
+path, mode = sys.argv[1], sys.argv[2]
+EMPTY = {"count": "-1", "last": "", "ip": "", "transport": "", "routing": "no",
+         "port": "", "exits": "unknown", "state": "-1|||"}
+try:
+    with open(path) as handle:
+        state = json.load(handle)
+    rotations = state.get("rotations") or []
+    active = state.get("active") or {}
+    if mode == "count":
+        print(len(rotations))
+    elif mode == "last":
+        print(rotations[-1] if rotations else "")
+    elif mode == "ip":
+        print(active.get("ip") or "")
+    elif mode == "transport":
+        print(active.get("transport") or "")
+    elif mode == "routing":
+        print("yes" if state.get("routing") else "no")
+    elif mode == "port":
+        port = state.get("gatewayPort")
+        print(port if isinstance(port, int) else "")
+    elif mode == "exits":
+        seen = []
+        for item in state.get("history") or []:
+            ip = item.get("ip")
+            if ip and ip not in seen:
+                seen.append(ip)
+        ip = active.get("ip")
+        if ip and ip not in seen:
+            seen.append(ip)
+        print(" ".join(seen) if seen else "direct")
+    elif mode == "summary":
+        print(
+            "routing=%s autoRotate=%s rotations=%d active_transport=%s exit_ip=%s"
+            % (
+                state.get("routing"),
+                state.get("autoRotate"),
+                len(rotations),
+                active.get("transport") or "direct",
+                active.get("ip") or "-",
+            )
+        )
+    elif mode == "state":
+        print("%d|%s|%s|%s" % (len(rotations), rotations[-1] if rotations else "",
+                               active.get("ip") or "", active.get("transport") or ""))
+except Exception as exc:
+    if mode == "summary":
+        print("egress state unreadable: %s" % exc)
+    else:
+        print(EMPTY.get(mode, ""))
+sys.exit(0)
+PY
+}
+
+egress_rotations() { egress_read count; }
+egress_last_rotation() { egress_read last; }
+egress_exit_ip() { egress_read ip; }
+egress_transport() { egress_read transport; }
+egress_gateway_port() { egress_read port; }
+egress_exits() { egress_read exits; }
+egress_summary() { egress_read summary; }
+egress_routing_on() { [ "$(egress_read routing)" = "yes" ]; }
+
+# A rotation "marker": changes whenever rotations[] grows or gets a newer last
+# entry (the list is a rolling window of roughly the last hour, so its LENGTH
+# can fall; its newest entry can only move forward). Lets a caller notice a
+# rotation that happened while a call was running.
+egress_rotation_marker() {
+  local fields
+  fields="$(egress_read state)"
+  echo "${fields%%|*}|$(echo "$fields" | cut -d'|' -f2)"
+}
+
+# rift_note_rotation <state_before> <unit> <seq> <attempt>
+#   The app's own watchdog can rotate while a call or turn is running, with no
+#   heal involved. Compare the egress "state" line captured before the unit ran
+#   (egress_read state) with the current one; on a rotation (rotations[] grew,
+#   or its newest entry moved, or the active exit changed) emit rotation.detected
+#   so the run's events show why the next seconds may be unsettled.
+rift_note_rotation() {
+  local before="$1" unit="$2" seq="$3" attempt="$4" after
+  local c_before c_after l_before l_after ip_before ip_after
+  after="$(egress_read state)"
+  c_before="$(printf '%s' "$before" | cut -d'|' -f1)"; c_after="$(printf '%s' "$after" | cut -d'|' -f1)"
+  l_before="$(printf '%s' "$before" | cut -d'|' -f2)"; l_after="$(printf '%s' "$after" | cut -d'|' -f2)"
+  ip_before="$(printf '%s' "$before" | cut -d'|' -f3)"; ip_after="$(printf '%s' "$after" | cut -d'|' -f3)"
+  if [ "$c_after" -gt "$c_before" ] 2>/dev/null \
+     || { [ -n "$l_after" ] && [ -n "$l_before" ] && [ "$l_after" != "$l_before" ]; } \
+     || { [ -n "$ip_after" ] && [ -n "$ip_before" ] && [ "$ip_after" != "$ip_before" ]; }; then
+    emit_event rotation.detected "source=during_${unit}" "seq:=$seq" "attempt:=$attempt" \
+      "count_before:=$c_before" "count_after:=$c_after" "exit_ip=$ip_after" \
+      "transport=$(printf '%s' "$after" | cut -d'|' -f4)"
+  fi
+  return 0
+}
+
 # --- One attached engine call --------------------------------------------------
 run_opencode_live() {
   local model="$1"
@@ -95,7 +313,7 @@ run_opencode_live() {
   local raw_out="/tmp/.oc-raw-$$.jsonl"
   local raw_err="/tmp/.oc-raw-$$.stderr"
   timeout --signal=TERM --kill-after=60s "${budget_minutes}m" \
-    opencode run --auto --archived --format json \
+    "$OC_BIN" run --auto --archived --format json \
     --model "$model" \
     "$(cat "$prompt_file")" \
     </dev/null >"$raw_out" 2>"$raw_err"
@@ -137,13 +355,28 @@ for line in sys.stdin:
 # own watchdog rotates to a fresh probe-verified WARP exit (its usage
 # auto-reset scans the engine log every 2s); this helper waits for that
 # rotation, bounces the app so the engine re-binds through the new exit, and
-# verifies a live probe. Returns 1 (caller falls back to the model-rotation
+# verifies a live probe (start_wazi_app.sh heal, up to WAZI_HEAL_PASSES
+# bounce+probe passes). Returns 1 (caller falls back to the model-rotation
 # path) when the heal cannot be completed — never fatal.
+#
+#   $1 (optional)  cap on the rotation wait in seconds. Use it when the heal is
+#                  really a bounce after a NON-quota failure: no rotation is
+#                  coming, so do not sit out the full WAZI_ROTATION_WAIT_S.
+# The caller may export WAZI_BURNED_EXIT_IP (the exit IP the failed unit used);
+# when the active exit already differs, the rotation wait is skipped.
 factory_wazi_app_heal() {
   if [ ! -f .github/scripts/start_wazi_app.sh ]; then
     return 1
   fi
-  if ! bash .github/scripts/start_wazi_app.sh heal 2>&1; then
+  local rotation_wait_s="${1:-}" healed
+  if [ -n "$rotation_wait_s" ]; then
+    WAZI_ROTATION_WAIT_S="$rotation_wait_s" \
+      bash .github/scripts/start_wazi_app.sh heal 2>&1
+  else
+    bash .github/scripts/start_wazi_app.sh heal 2>&1
+  fi
+  healed=$?
+  if [ "$healed" -ne 0 ]; then
     echo "::warning::Wazi app egress heal did not verify; falling back to model rotation." >&2
     return 1
   fi
@@ -151,15 +384,15 @@ factory_wazi_app_heal() {
   return 0
 }
 
-# Detect a fast-fail rate-limit (429 / provider.free-limit) from the OpenCode
-# JSONL event log and stderr log. $1 = event log, $2 = stderr log, $3 = elapsed
-# seconds, $4 = max elapsed for a "fast" fail.
+# Detect a fast-fail rate-limit (bare 429 / the free-tier wall) from the
+# OpenCode JSONL event log and stderr log. $1 = event log, $2 = stderr log,
+# $3 = elapsed seconds, $4 = max elapsed for a "fast" fail.
 opencode_hit_rate_limit() {
   local event_log="$1" stderr_log="$2" elapsed="$3" max_elapsed="$4"
   [ "$elapsed" -lt "$max_elapsed" ] || return 1
   [ -f "$event_log" ] || [ -f "$stderr_log" ] || return 1
   { cat "$event_log" 2>/dev/null || true; cat "$stderr_log" 2>/dev/null || true; } \
-    | grep -qiE 'provider\.free-limit|free.?limit|"429"|\b429\b' 2>/dev/null
+    | grep -qiE -- "$FREE_LIMIT_STRONG_RE|$RATE_LIMIT_WEAK_RE" 2>/dev/null
 }
 
 # --- Artifact / log helpers ----------------------------------------------------

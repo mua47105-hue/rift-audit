@@ -25,6 +25,19 @@ set -uo pipefail
 #   TASK_ARTIFACT_DIR    where logs/summaries land (default /tmp/wazi-task)
 #   TASK_CONTEXT_TAIL_CHARS  chars of previous turn output carried forward
 #                             (default 1500; 0 disables carry)
+#
+# Phase-1 behaviour (docs/baseline.md findings F2 and F6):
+#   WAZI_TASK_TRANSIENT_RETRY_S    (5) a NON-quota turn failure is retried once
+#                                  after this settle, free of charge: the engine
+#                                  can still be coming up after a bounce
+#   WAZI_MAX_CONSECUTIVE_FAILURES  (3) that many failed turns in a row stop the
+#                                  run (circuit breaker); 0 disables it
+#   WAZI_BOUNCE_ROTATION_WAIT_S    (240) when the turn fails again, it is
+#                                  bounced "via heal"; no rotation is coming, so
+#                                  the heal's rotation wait is capped here
+#   A 429 is the wall only with free or quota wording near it
+#   (rift_patterns.sh); a content-filter refusal is final. JSON events go to
+#   the file rift_events.sh names (docs/events.md).
 
 ROOT="$(git rev-parse --show-toplevel)" || exit 2
 cd "$ROOT" || exit 2
@@ -36,7 +49,10 @@ TASK_BUDGET_MINUTES="${TASK_BUDGET_MINUTES:-25}"
 TASK_HEAL_RETRIES="${TASK_HEAL_RETRIES:-3}"
 TASK_ARTIFACT_DIR="${TASK_ARTIFACT_DIR:-/tmp/wazi-task}"
 TASK_CONTEXT_TAIL_CHARS="${TASK_CONTEXT_TAIL_CHARS:-1500}"
-EGRESS_JSON="$HOME/.config/ai.wazicode.desktop/egress/egress.json"
+EGRESS_JSON="${EGRESS_JSON:-$HOME/.config/ai.wazicode.desktop/egress/egress.json}"
+WAZI_TASK_TRANSIENT_RETRY_S="$(rift_int "${WAZI_TASK_TRANSIENT_RETRY_S:-}" 5)"
+WAZI_MAX_CONSECUTIVE_FAILURES="$(rift_int "${WAZI_MAX_CONSECUTIVE_FAILURES:-}" 3)"
+WAZI_BOUNCE_ROTATION_WAIT_S="$(rift_int "${WAZI_BOUNCE_ROTATION_WAIT_S:-}" 240)"
 
 log() { echo "[agent-task] $*"; }
 
@@ -60,42 +76,21 @@ ERROR_LOG="$TASK_ARTIFACT_DIR/opencode-stderr.log"
 : > "$EVENT_LOG"; : > "$ERROR_LOG"
 
 # --- egress state readers (evidence for the run summary) ------------------------
-egress_rotations() {
-  python3 -c '
-import json, sys
-try:
-    with open(sys.argv[1]) as handle:
-        state = json.load(handle)
-    print(len(state.get("rotations") or []))
-except Exception:
-    print(-1)
-' "$EGRESS_JSON" 2>/dev/null || echo -1
-}
+# egress_rotations / egress_exits come from factory_common.sh.
 
-egress_exits() {
-  python3 -c '
-import json, sys
-try:
-    with open(sys.argv[1]) as handle:
-        state = json.load(handle)
-    seen = []
-    for item in state.get("history") or []:
-        ip = item.get("ip")
-        if ip and ip not in seen:
-            seen.append(ip)
-    active = (state.get("active") or {}).get("ip")
-    if active and active not in seen:
-        seen.append(active)
-    print(" ".join(seen) if seen else "direct")
-except Exception:
-    print("unknown")
-' "$EGRESS_JSON" 2>/dev/null || echo unknown
-}
-
-# Did the engine answer the free-tier wall anywhere in this turn's logs?
-turn_hit_free_limit() {
-  { grep -ahiE 'free usage limit|provider\.free-limit|"429"|\b429\b' \
-      "$turn_event_log" 2>/dev/null || true; } | head -1 | grep -q .
+# Classify THIS attempt's output only. A turn's logs accumulate every attempt,
+# so an earlier attempt's wall text would otherwise mask a later transient
+# (exactly the F2 case: wall, heal, then ERR_PROXY_TUNNEL on the retry).
+# $1 = byte offset in the event log before the attempt, $2 = same for stderr.
+# Prints free_limit | filtered | other (the attempt's own output only).
+turn_classify_attempt() {
+  local event_offset="$1" error_offset="$2" scratch="$TASK_ARTIFACT_DIR/.classify.$$"
+  {
+    tail -c "+$((event_offset + 1))" "$turn_event_log" 2>/dev/null || true
+    tail -c "+$((error_offset + 1))" "$turn_error_log" 2>/dev/null || true
+  } > "$scratch"
+  classify_output "$scratch"
+  rm -f "$scratch"
 }
 
 # Extract the assistant's text output from a turn's JSONL event log and keep
@@ -158,8 +153,12 @@ bash .github/scripts/start_wazi_app.sh status 2>&1 | sed 's/^/  | /' || true
 
 ROTS_START="$(egress_rotations)"
 OK=0; HEALED=0; FAILED=0; FIRST_HEAL_AT=""
+TRANSIENT_RETRIES=0
+CONSECUTIVE_FAILURES=0; BREAKER_OPEN=0
 START_TS="$(date +%s)"
 PREV_TAIL=""
+emit_event run.begin "calls:=$TASK_TURNS" "model=$TASK_MODEL" "unit=turn" "rotations=$ROTS_START" \
+  "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)" "max_consecutive_failures:=$WAZI_MAX_CONSECUTIVE_FAILURES"
 
 turn=1
 while [ "$turn" -le "$TASK_TURNS" ]; do
@@ -172,7 +171,7 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
   model_in_use="$TASK_MODEL"
   attempt=1
   max_attempts=$(( TASK_HEAL_RETRIES + 1 ))
-  turn_ok=0
+  turn_ok=0 retried=0 last_verdict=other
 
   while [ "$attempt" -le "$max_attempts" ]; do
     turn_start="$(date +%s)"
@@ -180,9 +179,14 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
       "$turn" "$TASK_TURNS" "$attempt" "$max_attempts" "$model_in_use"
 
     rc=0
+    event_offset="$(wc -c < "$turn_event_log")"
+    error_offset="$(wc -c < "$turn_error_log")"
+    state_before="$(egress_read state)"
+    ip_before="$(printf '%s' "$state_before" | cut -d'|' -f3)"
     run_opencode_live "$model_in_use" "$TASK_BUDGET_MINUTES" \
       "$prompt_file" "$turn_event_log" "$turn_error_log" || rc=$?
     turn_elapsed=$(( $(date +%s) - turn_start ))
+    rift_note_rotation "$state_before" turn "$turn" "$attempt"
 
     if [ "$rc" -eq 0 ]; then
       turn_ok=1
@@ -191,19 +195,53 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
       break
     fi
 
-    if turn_hit_free_limit; then
+    # 2 = the wall, 5 = content refusal, 3 = any other failure (same codes as
+    # the smoke). Only this attempt's own output is classified.
+    case "$(turn_classify_attempt "$event_offset" "$error_offset")" in
+      free_limit) verdict=2 ;;
+      filtered) verdict=5 ;;
+      *) verdict=3 ;;
+    esac
+    case "$verdict" in
+      2) last_verdict=wall ;;
+      5) last_verdict=filtered ;;
+      *) last_verdict=other ;;
+    esac
+    emit_event call "unit=turn" "seq:=$turn" "attempt:=$attempt" "verdict=$last_verdict" "rc:=$rc" "seconds=$turn_elapsed" \
+      "rotations=$(egress_rotations)"
+
+    if [ "$verdict" -eq 5 ]; then
+      printf '[agent-task] turn %d/%d: the reply was refused by a content filter; a retry cannot change that\n' \
+        "$turn" "$TASK_TURNS"
+      break
+    fi
+
+    if [ "$verdict" -eq 2 ]; then
+      emit_event wall.hit "unit=turn" "seq:=$turn" "rotations=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)"
       printf '[agent-task] turn %d/%d: free-tier window hit — app self-heal engaged\n' \
         "$turn" "$TASK_TURNS"
       [ -z "$FIRST_HEAL_AT" ] && FIRST_HEAL_AT="turn ${turn}"
-      if factory_wazi_app_heal; then
+      if WAZI_BURNED_EXIT_IP="$ip_before" factory_wazi_app_heal; then
         HEALED=$((HEALED+1))
         # fall through: same turn, same model, fresh exit
       fi
     else
       printf '[agent-task] turn %d/%d: no answer in %ds (rc=%d)\n' \
         "$turn" "$TASK_TURNS" "$turn_elapsed" "$rc"
-      # Wedged service or transient engine failure: bounce via heal first.
-      factory_wazi_app_heal || true
+      if [ "$retried" -eq 0 ]; then
+        # A transient (the engine can still be coming up after a bounce or a
+        # rotation): retry the same turn once, free of charge, before bouncing.
+        retried=1
+        TRANSIENT_RETRIES=$((TRANSIENT_RETRIES + 1))
+        emit_event call.retry "unit=turn" "seq:=$turn" "reason=other" "settle_s:=$WAZI_TASK_TRANSIENT_RETRY_S"
+        printf '[agent-task] turn %d/%d: retrying the same turn once in %ds\n' \
+          "$turn" "$TASK_TURNS" "$WAZI_TASK_TRANSIENT_RETRY_S"
+        sleep "$WAZI_TASK_TRANSIENT_RETRY_S"
+        continue
+      fi
+      # Failed again: bounce via heal. No rotation is coming for a non-quota
+      # failure, so cap that wait.
+      WAZI_BURNED_EXIT_IP="$ip_before" factory_wazi_app_heal "$WAZI_BOUNCE_ROTATION_WAIT_S" || true
     fi
     # Last resort on the final allowed attempt: drop to a lighter model
     # variant (or the catalog-resolved fallback) so one stuck model family
@@ -223,10 +261,15 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
 
   if [ "$turn_ok" -eq 1 ]; then
     OK=$((OK+1))
+    CONSECUTIVE_FAILURES=0
+    emit_event call "unit=turn" "seq:=$turn" "attempt:=$attempt" "verdict=ok" "rc:=0" "seconds=$turn_elapsed" "rotations=$(egress_rotations)"
     PREV_TAIL="$(turn_output_tail)"
   else
     FAILED=$((FAILED+1))
+    CONSECUTIVE_FAILURES=$((CONSECUTIVE_FAILURES+1))
     PREV_TAIL=""
+    emit_event call.failed "unit=turn" "seq:=$turn" "verdict=$last_verdict" "consecutive_fails:=$CONSECUTIVE_FAILURES" \
+      "attempts:=$attempt"
     printf '[agent-task] turn %d/%d: FAILED after %d attempts\n' \
       "$turn" "$TASK_TURNS" "$max_attempts"
     tail -5 "$turn_error_log" 2>/dev/null | sed 's/^/  | /' >&2 || true
@@ -235,6 +278,14 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
   # Consolidate the turn's logs into the run-level artifacts.
   cat "$turn_event_log" >> "$EVENT_LOG" 2>/dev/null || true
   cat "$turn_error_log" >> "$ERROR_LOG" 2>/dev/null || true
+
+  # F6: stop instead of failing turn after turn at 90-180 s each.
+  if [ "$WAZI_MAX_CONSECUTIVE_FAILURES" -gt 0 ] && [ "$CONSECUTIVE_FAILURES" -ge "$WAZI_MAX_CONSECUTIVE_FAILURES" ]; then
+    BREAKER_OPEN=1
+    log "::error:: circuit breaker open: ${CONSECUTIVE_FAILURES} turn(s) failed in a row (WAZI_MAX_CONSECUTIVE_FAILURES=${WAZI_MAX_CONSECUTIVE_FAILURES}); stopping the run early."
+    emit_event run.stopped "unit=turn" "reason=circuit_breaker" "at_call:=$turn" "consecutive_fails:=$CONSECUTIVE_FAILURES"
+    break
+  fi
   turn=$((turn+1))
 done
 
@@ -245,16 +296,24 @@ ELAPSED=$(( $(date +%s) - START_TS ))
   echo "task_turns_ok: ${OK}/${TASK_TURNS}"
   echo "turns_healed_after_rotation: ${HEALED}"
   echo "turns_failed: ${FAILED}"
+  echo "transient_retries: ${TRANSIENT_RETRIES}"
+  echo "consecutive_failures: ${CONSECUTIVE_FAILURES}"
+  echo "circuit_breaker: $([ "$BREAKER_OPEN" -eq 1 ] && echo open || echo closed)"
   echo "first_heal_at: ${FIRST_HEAL_AT:-none}"
   echo "app_rotations_during_run: ${ROTS_START} -> ${ROTS_END}"
   echo "exit_ips_seen: $(egress_exits)"
   echo "elapsed_s: ${ELAPSED}"
-  if [ "$FAILED" -eq 0 ]; then
+  if [ "$BREAKER_OPEN" -eq 1 ]; then
+    echo "VERDICT: FAIL — stopped after ${CONSECUTIVE_FAILURES} consecutive failures (circuit breaker)."
+  elif [ "$FAILED" -eq 0 ]; then
     echo "VERDICT: PASS — every turn answered; quota never stopped the workload."
   else
     echo "VERDICT: FAIL — ${FAILED} turn(s) failed even after app self-healing."
   fi
 } | tee "$TASK_ARTIFACT_DIR/summary.txt"
+emit_event run.summary "unit=turn" "ok:=$OK" "healed:=$HEALED" "failed:=$FAILED" "attempted:=$((turn-1))" "calls:=$TASK_TURNS" \
+  "rotations_start=$ROTS_START" "rotations_end=$ROTS_END" "elapsed_s:=$ELAPSED" \
+  "stopped:=$([ "$BREAKER_OPEN" -eq 1 ] && echo true || echo false)" "transient_retries:=$TRANSIENT_RETRIES"
 
 append_step_summary "Wazi Agent Task" \
   "$([ "$FAILED" -eq 0 ] && echo PASS || echo FAIL)" \

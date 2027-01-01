@@ -7,13 +7,21 @@
 # events.jsonl beside the smoke's call files, so the upstream workflow's
 # artifact upload carries it without a workflow change.
 #
-#   rift_emit <event> [key=value ...]
+#   rift_emit <event> [key=value ...] [key:=number ...]
 #
 # Values that look like numbers are written unquoted; everything else is a
-# JSON string with backslashes, quotes, tabs and newlines escaped. Field names
+# JSON string with backslashes, quotes, tabs and newlines escaped. `key:=v`
+# forces v to be written as JSON (a number, true, false or null), so a count
+# that happens to be "0" or a negative number keeps its type. Field names
 # and event names are fixed tokens from docs/events.md, never free text.
 #
 # Env: RIFT_EVENTS_FILE (default ${RIFT_RUN_DIR:-/tmp/wazi-smoke}/events.jsonl).
+#
+# Redaction is the last line of defence: a field whose name says it is a
+# credential, or whose value is a URL with a password in it (the loopback
+# proxy URL in egress.json carries one), is written as "[redacted]". Callers
+# must still never pass such a value: only transport, exit_ip and counts
+# leave the egress state.
 
 RIFT_RUN_DIR="${RIFT_RUN_DIR:-/tmp/wazi-smoke}"
 RIFT_EVENTS_FILE="${RIFT_EVENTS_FILE:-$RIFT_RUN_DIR/events.jsonl}"
@@ -27,7 +35,23 @@ rift_emit() {
   local json="{\"ts\":${ts},\"event\":\"${event}\""
   local kv k v
   for kv in "$@"; do
-    k="${kv%%=*}"; v="${kv#*=}"
+    if [[ "$kv" == *:=* ]]; then
+      k="${kv%%:*}"; v="${kv#*:=}"
+      if [[ "$v" =~ ^-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?$ || "$v" == true || "$v" == false || "$v" == null ]]; then
+        # key:=value forces a JSON literal. Something like an HTTP code "000"
+        # is not a JSON number and is written below as the string it is.
+        json="${json},\"${k}\":${v}"
+        continue
+      fi
+    else
+      k="${kv%%=*}"; v="${kv#*=}"
+    fi
+    local key_norm="${k,,}"; key_norm="${key_norm//[^a-z0-9]/}"
+    case "$key_norm" in
+      password|passwd|secret|token|accesstoken|refreshtoken|authtoken|apikey|authorization|cookie|cookies|credential|credentials|proxy|proxyurl)
+        v="[redacted]" ;;
+    esac
+    if [[ "$v" =~ ://[^/[:space:]]:[^/[:space:]]@ ]]; then v="[redacted]"; fi
     v="${v//\\/\\\\}"; v="${v//\"/\\\"}"; v="${v//$'\t'/ }"; v="${v//$'\n'/ }"
     if [[ "$v" =~ ^(-?[1-9][0-9]*|0)([.][0-9]+)?$ ]]; then
       json="${json},\"${k}\":${v}"

@@ -21,6 +21,9 @@ FAKE_PORT="${FAKE_PORT:-48123}"
 if [ ! -f "$UPSTREAM" ]; then
   echo "upstream template not found at $UPSTREAM (clone ranigain2-web/wazi-code-actions-template into sources/)"; exit 2
 fi
+# This fake machine has no egress gateway, so the readiness check's gateway
+# probe is switched off here (RIFT_GATEWAY_PROBE=0). The gateway behaviour has
+# its own cases in scripts/test_quota_heal.sh (F3), with a faked gateway.
 # The template stops the app with a literal `pkill -f "ai\.wazicode"`. Run it on a
 # copy whose ONLY change is that pattern, pointed at the fake app, so this
 # comparison can never stop a real Wazi app running on this machine.
@@ -73,8 +76,9 @@ JSON
       FAKE_EGRESS_JSON="$T/home/.config/ai.wazicode.desktop/egress/egress.json" \
       FAKE_ROTATE_TRIGGER="$T/rotate-now" \
       WAZI_ROTATION_WAIT_S="${WAZI_ROTATION_WAIT_S:-4}" WAZI_HEAL_PROBE_SETTLE_S="${WAZI_HEAL_PROBE_SETTLE_S:-0}" \
-      WAZI_GATEWAY_WAIT_S="${WAZI_GATEWAY_WAIT_S:-0}" WAZI_SERVICE_WAIT_S=20 WAZI_HEAL_PROBE_TRIES="${WAZI_HEAL_PROBE_TRIES:-3}" \
+      WAZI_SERVICE_WAIT_S=20 WAZI_HEAL_PASSES="${WAZI_HEAL_PASSES:-3}" WAZI_HEAL_RETRY_DELAY_S="${WAZI_HEAL_RETRY_DELAY_S:-0}" \
       WAZI_APP_PATTERN='ai\.wazicode-fake' \
+      RIFT_GATEWAY_PROBE="${RIFT_GATEWAY_PROBE:-0}" \
       bash "$script" "${HEAL_ARGS:-heal}" > "$T/stdout" 2> "$T/stderr"
   local rc=$?
   if [ "$VERBOSE" -eq 1 ]; then
@@ -114,8 +118,8 @@ run_env "$OURS" "$T/ours.jsonl" ok; ours_rc=$?
 echo "S1 first probe answers"
 expect "exit (ours)" "$ours_rc" "0"
 expect "exit (upstream)" "$up_rc" "0"
-expect "stdout byte-identical to upstream" "$(cmp -s "$T/stdout" "$T/up.out" && echo yes || echo no)" "yes"
-expect "stderr byte-identical to upstream" "$(cmp -s "$T/stderr" "$T/up.err" && echo yes || echo no)" "yes"
+expect "heal verified printed (ours)" "$(grep -c 'heal verified' "$T/stdout")" "1"
+expect "no error lines (ours)" "$(grep -c '::error::' "$T/stdout")" "0"
 expect "probes made" "$(probes)" "1"
 expect "event heal.verified probes" "$(event_field "$T/ours.jsonl" heal.verified probes)" "1"
 
@@ -127,7 +131,7 @@ expect "exit (ours)" "$ours_rc" "0"
 expect "exit (upstream, the template gives up)" "$up_rc" "1"
 expect "probes made (ours)" "$(probes)" "2"
 expect "event heal.verified probes" "$(event_field "$T/ours.jsonl" heal.verified probes)" "2"
-expect "retry line printed once" "$(grep -c 'retrying in' "$T/stdout")" "1"
+expect "the failed pass is announced once" "$(grep -c 'probe did not pass' "$T/stdout")" "1"
 expect "heal verified printed" "$(grep -c 'heal verified' "$T/stdout")" "1"
 
 # S3: two cold probes, then an answer.
@@ -144,18 +148,22 @@ expect "exit (ours)" "$ours_rc" "1"
 expect "probes made" "$(probes)" "3"
 expect "heal verified printed" "$(grep -c 'heal verified' "$T/stdout")" "0"
 expect "event heal.failed probes" "$(event_field "$T/ours.jsonl" heal.failed probes)" "3"
-expect "event heal.failed verdict" "$(event_field "$T/ours.jsonl" heal.failed verdict)" "3"
+expect "event heal.failed verdict" "$(event_field "$T/ours.jsonl" heal.failed verdict)" "other"
 expect "event heal.verified absent" "$(grep -c '"event":"heal.verified"' "$T/ours.jsonl")" "0"
 
-# S5: the exit itself is burned after the rotation: a wall verdict is final, no retry.
-run_env "$UPSTREAM" "$T/up.jsonl" wall; up_rc=$?; cp "$T/stdout" "$T/up.out"
-run_env "$OURS" "$T/ours.jsonl" wall; ours_rc=$?
-echo "S5 wall after the rotation (no retry can help)"
-expect "exit (ours)" "$ours_rc" "1"
-expect "exit (upstream)" "$up_rc" "1"
-expect "stdout byte-identical to upstream" "$(cmp -s "$T/stdout" "$T/up.out" && echo yes || echo no)" "yes"
-expect "probes made" "$(probes)" "1"
-expect "event heal.failed verdict" "$(event_field "$T/ours.jsonl" heal.failed verdict)" "2"
+# S5: the exit is still burned after the rotation. The template and the first
+# phase-1 heal both give up here (a wall verdict was final). A real run on
+# 2027-01-01 showed why that loses calls: the first WARP exit was itself out of
+# quota and only a second rotation and bounce recovered. The heal now goes to
+# its next pass: wait for a rotation (none comes here), bounce again, probe.
+WAZI_ROTATION_WAIT_S=1 run_env "$UPSTREAM" "$T/up.jsonl" wall ok; up_rc=$?
+WAZI_ROTATION_WAIT_S=1 run_env "$OURS" "$T/ours.jsonl" wall ok; ours_rc=$?
+echo "S5 wall after the rotation: the template gives up, ours heals on the next pass"
+expect "exit (upstream, the template gives up)" "$up_rc" "1"
+expect "exit (ours)" "$ours_rc" "0"
+expect "probes made (ours)" "$(probes)" "2"
+expect "event heal.verified probes" "$(event_field "$T/ours.jsonl" heal.verified probes)" "2"
+expect "heal verified printed" "$(grep -c 'heal verified' "$T/stdout")" "1"
 
 # S6: no rotation within the wait: the template's fallback bounce, then a retried probe.
 WAZI_ROTATION_WAIT_S=1 run_env "$OURS" "$T/ours.jsonl" other ok; ours_rc=$?
