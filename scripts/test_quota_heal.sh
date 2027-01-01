@@ -22,7 +22,7 @@
 # could not be built. Prints one PASS/FAIL line per case.
 set -uo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="${RIFT_HARNESS_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"   # RIFT_HARNESS_ROOT: set by the single-case rerun below
 cd "$REPO_ROOT" || exit 2
 ORIG_PATH="$PATH"
 T="$(mktemp -d "${TMPDIR:-/tmp}/rift-quota-test.XXXXXX")" || exit 2
@@ -45,6 +45,9 @@ case_begin() {
   echo; echo "== case: ${CASE_TITLE}"
 }
 case_end() {
+  # What the fake engine served in this case, kept per case: later cases
+  # reuse the same log file, and this is the first thing to look at when one fails.
+  [ -f "$T/opencode.log" ] && cp -f "$T/opencode.log" "$T/opencode-$(printf '%02d' "$CASE_N").log"
   if [ "$CASE_FAILED" -eq 0 ]; then PASS=$((PASS + 1)); echo "PASS  ${CASE_TITLE}"
   else FAIL=$((FAIL + 1)); echo "FAIL  ${CASE_TITLE}"; fi
 }
@@ -75,6 +78,7 @@ cleanup() {
   # token starts with "rift-", which the real app's command line never has.
   pkill -f -- "ai\\.wazicode rift-" 2>/dev/null
   [ -f "$T/app.pid" ] && kill "$(head -n 1 "$T/app.pid")" 2>/dev/null
+  rm -f "${RIFT_ONLY_SH:-}"   # the script of a single-case rerun
   if [ "$FAIL" -gt 0 ] && [ "${RIFT_TEST_KEEP:-1}" = "1" ]; then
     echo "harness: kept the fake runtime for inspection: $T" >&2
   else
@@ -82,6 +86,58 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+
+# --- one case only ----------------------------------------------------------------------
+#   RIFT_CASE_ONLY="<words of one case title>" bash scripts/test_quota_heal.sh
+# Runs exactly that case: same preamble, same fake runtime, same cleanup and
+# same summary as the full run, so the exit code means the same thing. The
+# words must match one case title. A full run takes minutes; this takes seconds.
+#   RIFT_CASE_WARMUP=1   first start the fake app the way the first case does
+#                        (for the heal cases that in a full run find it running)
+if [ -n "${RIFT_CASE_ONLY:-}" ] && [ -z "${RIFT_HARNESS_ROOT:-}" ]; then   # (never inside a rerun)
+  ONLY_SH="$(mktemp "${TMPDIR:-/tmp}/rift-quota-only.XXXXXX")" || exit 2
+  python3 -I - "$0" "$RIFT_CASE_ONLY" > "$ONLY_SH" <<'PY' || { rm -f "$ONLY_SH"; exit 2; }
+import sys
+src = open(sys.argv[1], encoding="utf-8").read().split("\n")
+needle = sys.argv[2].lower()
+starts = [i for i, line in enumerate(src) if line.startswith("case_begin ")]
+ends = [i for i, line in enumerate(src) if line == "case_end"]
+def block_start(i):   # a case begins at its first comment line
+    while i > 0 and (src[i - 1].strip() == "" or src[i - 1].startswith("#")):
+        i -= 1
+    return i
+chosen = [i for i in starts if needle in src[i].lower()]
+if len(chosen) != 1:
+    sys.stderr.write("RIFT_CASE_ONLY=%r matches %d cases; it must match exactly one. The cases are:\n" % (needle, len(chosen)))
+    for i in starts:
+        sys.stderr.write("  " + src[i][len("case_begin \""):-1] + "\n")
+    sys.exit(1)
+s = block_start(chosen[0])
+e = min(i for i in ends if i > s)
+out = src[:block_start(starts[0])] + ["# --- (one case, chosen by RIFT_CASE_ONLY)"] + src[s:e + 1] + src[ends[-1] + 1:]
+sys.stdout.write("\n".join(out))
+PY
+  if [ "${RIFT_CASE_WARMUP:-0}" = "1" ]; then
+    # Prepend the harness's first case (it starts the fake app through the
+    # real start path). It is taken from the original script, not the extract.
+    python3 -I - "$0" "$ONLY_SH" <<'PY'
+import sys
+src = open(sys.argv[1], encoding="utf-8").read().split("\n")
+starts = [i for i, line in enumerate(src) if line.startswith("case_begin ")]
+ends = [i for i, line in enumerate(src) if line == "case_end"]
+s = starts[0]
+while s > 0 and (src[s - 1].strip() == "" or src[s - 1].startswith("#")):
+    s -= 1
+e = min(i for i in ends if i > s)
+out = open(sys.argv[2], encoding="utf-8").read().split("\n")
+marker = "# --- (one case, chosen by RIFT_CASE_ONLY)"
+m = out.index(marker)
+open(sys.argv[2], "w", encoding="utf-8").write("\n".join(out[:m] + ["# --- (warm-up: the harness's first case, which starts the fake app)"] + src[s:e + 1] + out[m:]))
+PY
+  fi
+  rmdir "$T" 2>/dev/null
+  RIFT_HARNESS_ROOT="$REPO_ROOT" RIFT_ONLY_SH="$ONLY_SH" exec bash "$ONLY_SH"
+fi
 
 # --- the fake runtime ---------------------------------------------------------------
 mkdir -p "$T/bin" "$T/home" "$T/wazi" "$T/stage" || exit 2
@@ -495,6 +551,69 @@ check "events: heal.pass, probe, a second rotation wait that is already satisfie
   ev subseq heal.pass probe rotation.wait.begin rotation.already_done heal.pass probe heal.verified
 check "events: two rotation waits, both satisfied without polling (rotated before each began)" ev count rotation.already_done 2
 check "events: exactly two heal.pass" ev count heal.pass 2
+case_end
+
+# ---- case: the rotation happens DURING pass 1, and that exit is burned too -------------------
+case_begin "heal: the rotation lands during pass 1 and its exit is burned too -> pass 2 waits for a NEW rotation"
+rt_fresh; mode_pattern
+# A running engine to heal. (Started through the real start path, with its own
+# event file so that this case's stream holds only the heal.)
+queue probe ok
+rt_set RIFT_EVENTS_FILE "$T/events-warmup.jsonl"
+run_rt start_wazi_app.sh start > "$T/warmup.log" 2>&1
+rt_set RIFT_EVENTS_FILE "$EVENTS"; : > "$EVENTS"; : > "$T/opencode.log"
+ctl gateway_code 200
+# The exit is burned when the heal is asked for, so pass 1 waits. The app then
+# rotates ONCE DURING that wait; the bounce lands on the new exit; the probe on
+# it hits the wall too. The next rotation only comes 2 s after that probe.
+# Pass 2 must wait for it: the exit the failed probe used is the burned one.
+rt_set WAZI_BURNED_EXIT_IP "$(egress get ip)"
+(
+  while ! grep -q 'queue=probe behaviour=wall' "$T/opencode.log" 2>/dev/null; do sleep 0.2; done
+  sleep 2; egress rotate 198.51.100.62 >/dev/null
+) &
+ROTATER=$!
+( sleep 1; egress rotate 198.51.100.61 >/dev/null ) &
+queue probe wall ok
+rt_set WAZI_HEAL_PASSES 3
+run_rt start_wazi_app.sh heal > "$T/heal-stale.log" 2>&1; rc=$?
+check_eq "heal exits 0" 0 "$rc"
+check_grep "log: the wall on heal pass 1" "$T/heal-stale.log" 'free-tier window exhausted on heal pass 1/3'
+check_grep "log: verified on pass 2" "$T/heal-stale.log" 'heal verified \(pass 2/3\)'
+check "events: the pass-1 wait observed its rotation, then bounced and probed the wall" \
+  ev subseq heal.pass rotation.wait.begin rotation.observed bounce.begin probe
+check "events: that first probe reported the wall" ev countwhere probe verdict=wall 1
+check "events: after the wall probe: a rotation WAIT, an observed rotation, the bounce, the passing probe" \
+  python3 -I -c '
+import json, sys
+ev = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+wall_at = max(i for i, e in enumerate(ev) if e["event"] == "probe" and e.get("verdict") == "wall")
+after = [e["event"] for e in ev[wall_at + 1:]]
+need = ["rotation.wait.begin", "rotation.observed", "bounce.begin", "probe", "heal.verified"]
+pos = [after.index(n) if n in after else -1 for n in need]
+sys.exit(0 if all(p >= 0 for p in pos) and pos == sorted(pos) else 1)' "$EVENTS"
+check "events: no rotation.already_done after the wall probe (that rotation was the one just tried)" \
+  python3 -I -c '
+import json, sys
+ev = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+wall_at = max(i for i, e in enumerate(ev) if e["event"] == "probe" and e.get("verdict") == "wall")
+sys.exit(1 if any(e["event"] == "rotation.already_done" for e in ev[wall_at + 1:]) else 0)' "$EVENTS"
+check "events: the wait after the wall names the exit the failed probe used (198.51.100.61), not the pass's first exit" \
+  python3 -I -c '
+import json, sys
+ev = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+wall_at = max(i for i, e in enumerate(ev) if e["event"] == "probe" and e.get("verdict") == "wall")
+waits = [e for e in ev[wall_at + 1:] if e["event"] == "rotation.wait.begin"]
+sys.exit(0 if waits and waits[0].get("burned_ip") == "198.51.100.61" else 1)' "$EVENTS"
+check "events: the observed rotation after the wall is the later one (exit 198.51.100.62)" \
+  ev has rotation.observed "exit_ip=198.51.100.62"
+check "events: two bounces and two probes in total (one per pass)" \
+  python3 -I -c '
+import json, sys
+from collections import Counter
+c = Counter(json.loads(l)["event"] for l in open(sys.argv[1]) if l.strip())
+sys.exit(0 if (c["bounce.begin"], c["probe"]) == (2, 2) else 1)' "$EVENTS"
+check_eq "probes in order" "wall ok" "$(grep 'queue=probe' "$T/opencode.log" | sed -E 's/.*behaviour=//' | tr '\n' ' ' | sed 's/ $//')"
 case_end
 
 # ---- case F4b: already-rotated skip ---------------------------------------------------------------

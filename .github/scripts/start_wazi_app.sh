@@ -490,6 +490,7 @@ do_heal() {
   rift_heal_lock || return 1
   app_running || { log "app is not running; starting it."; do_start; return $?; }
   local pass=1 verdict=0 probes=0 last_verdict=other baseline baseline_last pass_ip
+  local probe_count probe_last probe_ip
   local t0; t0="$(date +%s%3N)"
   emit_event heal.begin "rotations=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)" "pid:=$$"
   # While this healer waited for the lock, another process may have finished a
@@ -527,6 +528,11 @@ do_heal() {
       continue
     fi
     log "heal pass ${pass}/${WAZI_HEAL_PASSES}: probing the engine."
+    # The rotation state as the probe goes out: the exit the probe will use
+    # and the rotations it includes. A rotation from this moment on is one this
+    # pass has not tried; one from before has been tried by the probe that is
+    # about to run (or by the pass's own wait).
+    probe_count="$(egress_rotations)"; probe_last="$(egress_last_rotation)"; probe_ip="$(egress_exit_ip)"
     verdict=0; probe_engine heal "$pass" || verdict=$?
     probes=$((probes + 1))
     case "$verdict" in
@@ -545,7 +551,14 @@ do_heal() {
         log "free-tier window exhausted on heal pass ${pass}/${WAZI_HEAL_PASSES}."
         if [ "$pass" -lt "$WAZI_HEAL_PASSES" ]; then
           log "waiting for the app's next egress rotation, then bouncing again."
-          wait_for_new_rotation "${baseline:-0}" "$baseline_last" "$pass_ip" || true
+          # The burned exit is the one the failed probe used and the baseline
+          # is the rotation state as that probe went out — not the pass's own
+          # baseline, which is older: a rotation that landed during this pass
+          # was already tried by the probe that just failed (seen live: the
+          # second pass bounced straight back onto the burned exit). A rotation
+          # that came with the 429 itself is later than the baseline, so it
+          # still counts as new.
+          wait_for_new_rotation "${probe_count:-${baseline:-0}}" "${probe_last:-$baseline_last}" "${probe_ip:-$pass_ip}" || true
         fi
         ;;
       *)
