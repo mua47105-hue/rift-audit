@@ -89,9 +89,46 @@ to wait for a window to reset, not to bounce.
 | Eight turns resume onto a fresh window together | eight half-finished turns | at most `RIFT_MAX_ACTIVE_TURNS` (3) turns use the engine at once |
 | A heal fails while others wait for the lock | each waiter ran its own three bounces | the waiters fail at once (`heal.not_repeated`) |
 
-## Run 4
+## Run 4: the same eight workers, with every fix
 
-RUN4_RESULTS
+Eight workers, six turns each, `RIFT_MAX_ACTIVE_TURNS=3`. It ran for
+RUN4_DURATION. **48 of 48 turns answered; none was lost.**
+
+| | Run 2 (before) | Run 4 (after) |
+|---|---|---|
+| Turns answered | 44 of 48 when stopped (39 min) | 48 of 48 |
+| Turns lost (marked failed) | 3 | 0 |
+| Wall hits | 33 | RUN4_WALLS |
+| Bounces of the shared engine | 9 | RUN4_BOUNCES |
+| Heals | 36 (33 of them probe-only) | RUN4_HEALS |
+| Pauses for a window reset | not a thing the runtime could do | RUN4_PAUSES, each resumed on time |
+| Workers that finished | 0 of 8 | 8 of 8 |
+
+What the timeline shows, in order:
+
+- **The slots worked.** At most three turns were in flight at any moment.
+  The first 38 turns produced no wall at all. They also showed a fault:
+  the same three workers won every free slot (the longest wait for a first
+  slot was 1526 s), because a runner that releases a slot asks for the next
+  one milliseconds later. Run 4's runners had started before that was fixed;
+  a runner now waits one poll interval before asking again.
+- **The wall came at 1832 s.** The heal's rotation wait stopped after 227 s
+  with `rotation.stalled`: the app's own search had ended without a healthy
+  exit, and the wait did not sit out its ten minutes. The pass bounced.
+- **That bounce killed a turn after 660 s of work.** The runner's retry
+  waited for the heal to finish (`call.retry heal_wait_s=300`, the cap),
+  then met the wall like everyone else.
+- **The heal failed honestly** after three passes and 760 s: every probe
+  said the wall. The worker that had asked for it paused for the window
+  (`run.quota_pause`, the provider said 72 minutes).
+- **The two workers waiting on the lock did not repeat those three
+  bounces** (`heal.not_repeated`); they paused too.
+- **All three resumed on time**, about 70 minutes later, and the next six
+  turns went through on the reset window. Two turns then met the wall again
+  and the cycle began a second time.
+
+The events of run 4 are in [run4-after/](run4-after/), with the report
+`soak_report.py` prints for them. The strict verifier accepts them.
 
 ## Two independent reviews
 

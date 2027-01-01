@@ -378,6 +378,7 @@ case "$sub" in
       429) echo "{\"type\":\"error\",\"error\":\"429 Too Many Requests\"}"; exit 1 ;;
       quota429) echo "{\"type\":\"error\",\"error\":\"429 Too Many Requests: quota exceeded for this request\"}"; exit 1 ;;
       fail) exit 1 ;;
+      silent) exit 0 ;;   # exit 0 and not one word of answer
       *) echo "fake opencode: unknown behaviour '$behaviour'" >&2; exit 2 ;;
     esac ;;
   *) exit 2 ;;
@@ -1417,6 +1418,25 @@ check "events: the wait ran to its timeout (8 s), then bounced and verified" \
   ev subseq rotation.wait.begin rotation.timeout bounce.begin probe heal.verified
 check_grep "log: the stall reason is not claimed" "$T/heal-nostall.log" 'no rotation observed'
 check_not_grep "log: no stall message" "$T/heal-nostall.log" 'own exit search ended without a healthy exit'
+case_end
+
+# ---- case: exit 0 without any text is not an answer -----------------------------------------------
+case_begin "agent task: a turn that exits 0 without any text is not an answer (run_agent_task.sh)"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"
+rt_set TASK_PROMPT "Exercise the fake engine."
+rt_set TASK_TURNS 1
+rt_set TASK_HEAL_RETRIES 0
+rt_set TASK_ARTIFACT_DIR "$T/task-silent"
+rt_set WAZI_BOUNCE_ROTATION_WAIT_S 0
+queue turn silent ok
+queue probe ok
+run_rt run_agent_task.sh > "$T/task-silent.log" 2>&1; rc=$?
+check_eq "runner exits 0 (the silent attempt was retried, then answered)" 0 "$rc"
+check_grep "run log: the silent attempt is named" "$T/task-silent.log" 'exited 0 without any text'
+check_grep "summary: the turn is ok after the retry" "$T/task-silent/summary.txt" '^task_turns_ok: 1/1$'
+check_grep "summary: one transient retry" "$T/task-silent/summary.txt" '^transient_retries: 1$'
+check_eq "turns ran as planned (silent, ok)" "silent ok" "$(turns_seen)"
 case_end
 
 # ---- case C1: two runners hit the wall at the same moment ---------------------------------------

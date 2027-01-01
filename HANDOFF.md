@@ -78,7 +78,7 @@ The merge kept **your conventions** and put the audit's logic behind them:
 
 | Claim | How it was checked |
 |---|---|
-| Heal and load fixes | `scripts/test_quota_heal.sh`: 43 cases, real scripts on a fake runtime, no network; the strict verifier runs on every case's events. Each fix has a case that failed before it, and a case for what must *not* happen (the circuit breaker still trips; nothing pauses without a reset time, or after a heal that failed for another reason; an app that alternates between two burned exits does not make attempts free). |
+| Heal and load fixes | `scripts/test_quota_heal.sh`: 44 cases, real scripts on a fake runtime, no network; the strict verifier runs on every case's events. Each fix has a case that failed before it, and a case for what must *not* happen (the circuit breaker still trips; nothing pauses without a reset time, or after a heal that failed for another reason; an app that alternates between two burned exits does not make attempts free). |
 | Your tests still pass | `verify/test_heal.sh` against the upstream template (3 of 3 runs here; a reviewer who used a different reference script saw one failure in three, in scenario S2), `verify/test_patterns.sh` 26 cases, `scripts/test_events_evidence.py` 19, the Phase 0 checks unchanged |
 | Your receipt still verifies | `scripts/events_evidence.py` and `scripts/smoke_evidence.py` both PASS on `receipts/phase-1/sandbox/hammer` |
 | A real wall, healed | `docs/audit/heal-live-events.jsonl`: the first WARP exit burned too, second pass recovered, 70 s |
@@ -94,7 +94,6 @@ The merge kept **your conventions** and put the audit's logic behind them:
 - No live quota run has happened on a GitHub runner. The Wazi app itself has only run in one Linux sandbox; on GitHub's runners only the test suites have run (see above).
 - The bridge's own heal trigger (it starts the heal when a run hits the wall) is unit-tested only.
 - `docs/audit/heal-live-events.jsonl` is evidence from the first audit, recorded before your event schema existed; the strict verifier rejects it for that reason, not because the heal failed.
-- A turn that exits 0 without any text is counted as answered. No such turn was seen in 38 live turns, but it is not checked for.
 - Quota walls are unpredictable: one exit served more than 300 model calls without one, another was exhausted on arrival. The hour-long window was measured on one model (`deepseek-v4.1-flash-free`) on one day.
 - The turn-slot limit of 3 is a judgement, not a measurement.
 
@@ -108,7 +107,7 @@ The merge kept **your conventions** and put the audit's logic behind them:
 ## Commands
 
 ```bash
-bash scripts/test_quota_heal.sh                            # 43 cases, about 8 minutes, no network
+bash scripts/test_quota_heal.sh                            # 44 cases, about 8 minutes, no network
 RIFT_CASE_ONLY="<words of a title>" bash scripts/test_quota_heal.sh   # one case in seconds
 UPSTREAM_START_SCRIPT=<template>/.github/scripts/start_wazi_app.sh bash verify/test_heal.sh
 python3 -m unittest discover -s rift/tests -t .            # phone link, 60 tests

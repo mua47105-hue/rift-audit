@@ -107,6 +107,31 @@ ERROR_LOG="$TASK_ARTIFACT_DIR/opencode-stderr.log"
 # Classify THIS attempt's output only. A turn's logs accumulate every attempt,
 # so an earlier attempt's wall text would otherwise mask a later transient
 # (exactly the F2 case: wall, heal, then ERR_PROXY_TUNNEL on the retry).
+# turn_attempt_has_text <byte_offset> -> exit 0 when this attempt's slice of the
+# turn's event log holds a text event (the engine's answer).
+turn_attempt_has_text() {
+  python3 -I - "$turn_event_log" "$1" <<'PY' 2>/dev/null
+import json
+import sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        handle.seek(int(sys.argv[2]))
+        for line in handle:
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(event, dict) and event.get("type") == "text" and str(event.get("text", "")).strip():
+                sys.exit(0)
+            part = event.get("part") if isinstance(event, dict) else None
+            if isinstance(part, dict) and part.get("type") == "text" and str(part.get("text", "")).strip():
+                sys.exit(0)
+except (OSError, ValueError):
+    pass
+sys.exit(1)
+PY
+}
+
 # $1 = byte offset in the event log before the attempt, $2 = same for stderr.
 # Prints free_limit | filtered | other (the attempt's own output only).
 turn_classify_attempt() {
@@ -228,6 +253,13 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
     [ "$turn_elapsed" -ge 0 ] || turn_elapsed=0   # a clock step back is not a negative duration
     rift_note_rotation "$state_before" turn "$turn" "$attempt"
 
+    # Exit 0 is an answer only with an answer in it: every one of 44 real
+    # turns that succeeded carried a text event; a run that ends without
+    # one has produced nothing and is handled like any other failure.
+    if [ "$rc" -eq 0 ] && ! turn_attempt_has_text "$event_offset"; then
+      printf '[agent-task] turn %d/%d: the engine exited 0 without any text; treating it as a failure\n' "$turn" "$TASK_TURNS"
+      rc=3
+    fi
     if [ "$rc" -eq 0 ]; then
       turn_ok=1
       printf '[agent-task] turn %d/%d: ok (%ds, attempt %d)\n' \
