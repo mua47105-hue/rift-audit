@@ -1370,6 +1370,13 @@ fake_app_stop
 if [ -f "$T/app.pid" ]; then bad "a stale pidfile was left behind"; else ok "no stale pidfile remains"; fi
 case_end
 
+# ---- case: durations never go negative when the clock steps back -----------------------------
+case_begin "rift_ms_diff_s: a clock that stepped backwards never yields a negative duration"
+( source .github/scripts/rift_events.sh
+  [ "$(rift_ms_diff_s 1000500 1000000)" = "0.0" ] && [ "$(rift_ms_diff_s 1000000 1002500)" = "2.5" ] )
+check "a reading 0.5 s before its start is 0.0; a normal one is unaffected" test $? -eq 0
+case_end
+
 # ---- case: the event stream is well-formed and carries no secret ---------------------------------
 case_begin "events: well-formed JSON lines, integer ms timestamps, every required event seen, no secret"
 for f in "$T"/events-*.jsonl; do

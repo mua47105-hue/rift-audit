@@ -223,6 +223,7 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
       "$prompt_file" "$turn_event_log" "$turn_error_log" || rc=$?
     rift_turn_slot_release
     turn_elapsed=$(( $(date +%s) - turn_start ))
+    [ "$turn_elapsed" -ge 0 ] || turn_elapsed=0   # a clock step back is not a negative duration
     rift_note_rotation "$state_before" turn "$turn" "$attempt"
 
     if [ "$rc" -eq 0 ]; then

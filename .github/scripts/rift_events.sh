@@ -63,4 +63,6 @@ rift_emit() {
 }
 
 # Seconds between two millisecond timestamps, to one decimal.
-rift_ms_diff_s() { python3 -c 'import sys; print(round((int(sys.argv[2]) - int(sys.argv[1])) / 1000, 1))' "$1" "$2" 2>/dev/null || echo 0; }
+# Never negative: on a cloud VM the clock can step back between two readings
+# (seen on a GitHub runner: a probe that took -0.7 s).
+rift_ms_diff_s() { python3 -c 'import sys; print(round(max(0, int(sys.argv[2]) - int(sys.argv[1])) / 1000, 1))' "$1" "$2" 2>/dev/null || echo 0; }
