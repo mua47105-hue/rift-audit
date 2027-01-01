@@ -168,6 +168,37 @@ PY
 # runner whether a bounce landed on top of one of its attempts.
 rift_last_heal_verified_ms() { rift_last_event_ms heal.verified; }
 
+# rift_engine_host_urls -> the hosts the engine itself must reach through the
+#   egress gateway, space separated; nothing when none is known. An explicitly
+#   set RIFT_GATEWAY_ENGINE_URL wins (empty: none). Otherwise, for a model of
+#   OpenCode's own provider (RIFT_ENGINE_MODEL, WAZI_PROBE_MODEL or
+#   WAZI_WORKLOAD_MODEL starting with "opencode/"), opencode.ai.
+rift_engine_host_urls() {
+  if [ "${RIFT_GATEWAY_ENGINE_URL+set}" = set ]; then printf '%s\n' "$RIFT_GATEWAY_ENGINE_URL"; return 0; fi
+  case "${RIFT_ENGINE_MODEL:-${WAZI_PROBE_MODEL:-${WAZI_WORKLOAD_MODEL:-opencode/deepseek-v4.1-flash-free}}}" in
+    opencode/*) printf '%s\n' "https://opencode.ai/" ;;
+    *) printf '%s\n' "" ;;
+  esac
+}
+
+# rift_engine_host_state -> unreachable | reachable | unknown. A tunnel to a
+#   host the engine needs, through the egress gateway, right now. Any answer
+#   from the origin (200, 403, 429...) means the tunnel opened; curl's failure
+#   to connect through the proxy means it was refused. unknown when there is
+#   no host to ask, the gateway probe is off, or routing is off.
+rift_engine_host_state() {
+  local urls url port code rc
+  urls="$(rift_engine_host_urls)"
+  [ -n "$urls" ] && [ "${RIFT_GATEWAY_PROBE:-1}" != "0" ] || { echo unknown; return 0; }
+  egress_routing_on || { echo unknown; return 0; }
+  port="$(egress_gateway_port)"; port="${port:-13430}"
+  for url in $urls; do
+    rc=0; code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -x "http://127.0.0.1:${port}" "$url" 2>/dev/null)" || rc=$?
+    if [ "$rc" -eq 0 ] && [ "$code" != "000" ] && [ -n "$code" ]; then echo reachable; return 0; fi
+  done
+  echo unreachable
+}
+
 # Turn slots: no more than RIFT_MAX_ACTIVE_TURNS (runner default 3; 0 = no
 # limit) turns use the one engine at the same time. Quota spent on eight
 # half-finished turns completes nothing; spent on three finished turns it is
@@ -250,8 +281,13 @@ EOF_PY
   )"
   [ -n "$learned" ] || return 1
   [ "$learned" = wall ] && return 0
-  case "$learned" in *+stalled) return 0 ;; esac
-  rift_app_search_unhealthy
+  # A failure with another verdict: the app's search found nothing (now, or
+  # during the heal's own wait)... and the engine's host is not answering
+  # through the gateway now, when that can be asked. A tunnel that is open
+  # means the engine could reach a provider: retry, do not sleep for an hour.
+  case "$learned" in *+stalled) ;; *) rift_app_search_unhealthy || return 1 ;; esac
+  [ "$(rift_engine_host_state)" != reachable ] || return 1
+  return 0
 }
 
 # rift_bounce_overlapped <attempt_start_ms> [own_heal_ms] -> exit 0 when the
@@ -351,9 +387,12 @@ rift_quota_pause_s() {
 # rift_app_search_unhealthy -> exit 0 when the app's last exit search ended
 #   without a healthy exit. The whole log is read (up to 1 MB): a search
 #   writes more than a tail's worth. The app writes its searches to WAZI_APP_LOG:
-#   candidate exits with a verdict each, then "rotation finished" with
-#   healthy: true or false. After healthy: false no rotation comes from the
-#   app until it is asked again, so waiting for one is pointless; a bounce
+#   candidate exits with a verdict each, then either "rotation finished" with
+#   healthy: true or false, or "egress health rotation fell back to usage
+#   reset" (every candidate was burned; the app waits for the usage window and
+#   searches again about every five minutes - live, run 4: for over an hour,
+#   without one "rotation finished" line). After either of those no rotation
+#   comes from the app on its own, so waiting for one is pointless; a bounce
 #   (a restart) runs the search again.
 rift_app_search_unhealthy() {
   python3 -I - "${WAZI_APP_LOG:-/tmp/wazi-app.log}" <<'PY' 2>/dev/null
@@ -367,11 +406,30 @@ try:
         tail = handle.read()
 except OSError:
     sys.exit(1)
-marks = ["[egress] rotation finished", "[egress] candidate", "[egress] usage limit detected"]
+marks = ["[egress] rotation finished", "[egress] candidate", "[egress] usage limit detected",
+         "egress health rotation fell back to usage reset"]
 last = max(tail.rfind(m) for m in marks)
 block = tail[last:]
-sys.exit(0 if block.startswith("[egress] rotation finished") and "healthy: false" in block else 1)
+spent = block.startswith("egress health rotation fell back to usage reset") or (
+    block.startswith("[egress] rotation finished") and "healthy: false" in block)
+sys.exit(0 if spent else 1)
 PY
+}
+
+# rift_wait_app_search <max_s> -> waits (10 s polls) while the app's own last
+#   exit search found nothing, for at most <max_s>; prints the seconds waited.
+#   The app searches again about every five minutes (live, run 4). A call sent
+#   in between dies on a tunnel that leads nowhere - it hangs for about 100 s
+#   and comes back empty - and costs the turn a retry. Used when a pause for
+#   the usage window ends: the window is open, but the app has to find it.
+rift_wait_app_search() {
+  local max="${1:-0}" waited=0
+  [ "$max" -gt 0 ] 2>/dev/null || { echo 0; return 0; }
+  while rift_app_search_unhealthy; do
+    [ "$waited" -lt "$max" ] || break
+    sleep 10; waited=$((waited + 10))
+  done
+  echo "$waited"
 }
 
 rift_int() {

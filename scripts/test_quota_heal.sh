@@ -403,6 +403,10 @@ case "$sub" in
         echo '{"type":"text","text":"moderation policy: see the table below"}'
         echo '{"type":"error","error":"provider.free-limit: FreeUsageLimitError"}'
         exit 1 ;;
+      tooltunnel)       # a tool's output names a content-filter word; then a transport error
+        echo '{"type":"tool_use","name":"read","input":{"path":"src/moderation/policy.md"}}'
+        echo '{"type":"error","error":{"type":"unknown","message":"Transport: ECONNRESET: The socket connection was closed unexpectedly."}}'
+        exit 1 ;;
       tools)            # work done through tools, exit 0, no final text
         echo '{"type":"tool_use","name":"edit","input":{"path":"main.py"}}'
         exit 0 ;;
@@ -1249,8 +1253,40 @@ check_grep "summary: VERDICT PASS" "$T/task-pause/summary.txt" '^VERDICT: PASS'
 check_eq "turns ran as planned (wall, wall, ok)" "wall wall ok" "$(turns_seen)"
 check "events: two pauses, each resumed" ev subseq run.quota_pause run.quota_resume run.quota_pause run.quota_resume run.summary
 check "events: the pause carries the provider's number and its own length" ev has run.quota_pause "unit=turn" "seq=1" "retry_after_ms=600000" "pause_s=4"
+check "events: no search wait when the app's log shows nothing wrong" ev has run.quota_resume "search_wait_s=0"
 check "events: no call.failed" ev notype call.failed
 check "events: nothing was announced as a fresh exit" ev notype turn.fresh_exit
+case_end
+
+# ---- case Q3: when the pause ends, the app's own search gets time to find the exit -----------------
+case_begin "agent task: when the pause ends the app's own search is still empty -> the turn waits for it, then continues (run_agent_task.sh)"
+rt_fresh; mode_pattern
+queue probe ok
+run_rt start_wazi_app.sh start > "$T/q3-start.log" 2>&1    # the app is up, as it is after any earlier case
+: > "$T/opencode.log"; : > "$EVENTS"
+rt_set TASK_PROMPT "Exercise the fake engine."
+rt_set TASK_TURNS 1
+rt_set TASK_HEAL_RETRIES 0
+rt_set TASK_ARTIFACT_DIR "$T/task-resume-wait"
+rt_set WAZI_QUOTA_PAUSE_MAX_S 3
+rt_set WAZI_HEAL_PASSES 1
+ctl retry_after_ms 600000
+queue turn wall ok                   # the wall, then (after the pause and the search) the answer
+queue probe ok
+# The app's search after the bounce (which empties its log): as soon as the
+# heal has verified, "still nothing"; ten seconds later, an exit with quota.
+( until grep -q '"heal.verified"' "$EVENTS" 2>/dev/null; do sleep 0.5; done
+  printf '[egress] rotation finished {\n  healthy: false\n}\n' > "$T/wazi-app.log"
+  sleep 10; printf '[egress] rotation finished {\n  healthy: true\n}\n' > "$T/wazi-app.log" ) &
+run_rt run_agent_task.sh > "$T/task-resume-wait.log" 2>&1; rc=$?
+wait
+check_eq "runner exits 0" 0 "$rc"
+check "events: the resume waited for the app's search (one 10 s poll)" ev has run.quota_resume "search_wait_s=10"
+check "events: pause, resume, then the answer" ev subseq run.quota_pause run.quota_resume call
+check_grep "run log: the turn then passed" "$T/task-resume-wait.log" 'turn 1/1: ok \([0-9]+s, attempt 1\)'
+check_eq "turns ran as planned (wall, ok)" "wall ok" "$(turns_seen)"
+ctl retry_after_ms ""
+: > "$T/wazi-app.log"
 case_end
 
 # ---- case Q2: without the provider's number there is no pause --------------------------------------
@@ -1432,6 +1468,40 @@ check "events: the second healer bounced and verified" ev subseq heal.failed hea
 check_eq "the engine was probed by both healers (fail, fail, ok)" "fail fail ok" "$(grep 'queue=probe' "$T/opencode.log" | sed -E 's/.*behaviour=//' | tr '\n' ' ' | sed 's/ $//')"
 case_end
 
+# ---- case S2: the app's search fell back to the usage reset (no "rotation finished" line) --------------
+case_begin "heal: the app's own search fell back to the usage reset -> the wait stops at once (no rotation.finished line needed)"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"; : > "$EVENTS"
+rt_set WAZI_BURNED_EXIT_IP "$(egress get ip)"
+queue probe ok
+run_rt start_wazi_app.sh start > "$T/s2-start.log" 2>&1    # the app is up, as it is after any earlier case
+: > "$EVENTS"
+cat > "$T/wazi-app.log" <<'APPLOG'
+[egress] candidate {
+  transport: 'WARP built-in (WireGuard)',
+  ip: '198.51.100.9',
+  verdict: 'rotate',
+  pass: 3
+}
+egress health rotation fell back to usage reset without starting { status: 'missing' }
+[egress] candidate {
+  transport: 'Direct',
+  ip: '198.51.100.10',
+  verdict: 'unverified',
+  pass: 1
+}
+egress health rotation fell back to usage reset without starting { status: 'missing' }
+APPLOG
+t0="$(now_ms)"
+run_rt start_wazi_app.sh heal > "$T/heal-fallback.log" 2>&1; rc=$?
+elapsed_ms=$(( $(now_ms) - t0 ))
+check_eq "heal exits 0" 0 "$rc"
+check "events: rotation.stalled with the app's search as the reason" ev has rotation.stalled "reason=app_search_unhealthy"
+check "events: the pass bounced and verified" ev subseq rotation.stalled bounce.begin probe heal.verified
+check_lt "the wait did not sit out its 8 s (ms)" "$elapsed_ms" 7500
+: > "$T/wazi-app.log"
+case_end
+
 # ---- case G2: a finished search WITH a healthy exit must not stall the wait ------------------------
 case_begin "heal: the app's own exit search ended with a healthy exit -> the wait goes on as usual (no stall)"
 rt_fresh; mode_pattern
@@ -1530,6 +1600,64 @@ check_grep "log: says another heal is running" "$T/heal-lock.log" 'another heal 
 check "events: heal.lock_timeout written" ev count heal.lock_timeout 1
 check "events: no heal.begin (it never got to heal)" ev notype heal.begin
 check "events: no bounce" ev notype bounce.begin
+case_end
+
+# ---- case CFR: a failed heal that rotated the exit is still not repeated by those who waited ---------
+case_begin "concurrency: a failed heal that rotated the exit on its way is not repeated by those who waited for the lock"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"; : > "$EVENTS"
+queue probe ok
+run_rt start_wazi_app.sh start > "$T/cfr-start.log" 2>&1    # the app is up, as it is after any earlier case
+: > "$EVENTS"
+queue probe wall+rotate wall+rotate wall+rotate
+rt_set WAZI_HEAL_PASSES 2
+rt_set WAZI_BURNED_EXIT_IP "$(egress get ip)"
+run_rt start_wazi_app.sh heal > "$T/cfr-first.log" 2>&1 &
+H=$!
+sleep 1      # the first healer holds the lock
+run_rt start_wazi_app.sh heal > "$T/cfr-waiter.log" 2>&1; rc=$?
+wait $H; rc_h=$?
+check_eq "the first heal fails (exit 1)" 1 "$rc_h"
+check "events: the first heal failed with the wall verdict" ev has heal.failed "verdict=wall"
+check_eq "the waiting heal fails too (exit 1)" 1 "$rc"
+check "events: the waiter did not repeat it" ev count heal.not_repeated 1
+check "events: the waiter wrote no heal.begin of its own" ev count heal.begin 1
+check "events: exactly the first heal's two bounces" ev count bounce.begin 2
+check_grep "waiter log: says why" "$T/cfr-waiter.log" 'another heal failed after this one was asked for; not repeating it'
+case_end
+
+# ---- case G6: the engine's host answers 403 -> the tunnel is open -----------------------------------------
+case_begin "F3: the engine's own host answers 403 through the gateway -> the tunnel is open and the service is ready"
+rt_fresh; mode_pattern
+: > "$T/curl.log"
+rt_set RIFT_GATEWAY_PROBE 1
+ctl gateway_code 200
+ctl engine_code 403
+run_rt start_wazi_app.sh bounce > "$T/g6.log" 2>&1; rc=$?
+check_eq "bounce exits 0" 0 "$rc"
+check_grep "log: healthy with the gateway verified" "$T/g6.log" 'background service is healthy after [0-9]+s; egress gateway verified \(http_code 200\)'
+check_not_grep "log: no refusal claimed" "$T/g6.log" 'refused the tunnel probe'
+check "events: gateway.ready, service.ready; no gateway.unhealthy" ev subseq gateway.ready service.ready
+check "events: no gateway.unhealthy" ev notype gateway.unhealthy
+ctl engine_code 200
+case_end
+
+# ---- case: a tool's output naming a content-filter word does not make a transport error final -----------
+case_begin "agent task: a tool's output naming a content-filter word does not make a transport error a final refusal (run_agent_task.sh)"
+rt_fresh; mode_pattern
+queue probe ok
+run_rt start_wazi_app.sh start > "$T/tt-start.log" 2>&1    # the app is up, as it is after any earlier case
+: > "$T/opencode.log"
+rt_set TASK_PROMPT "Exercise the fake engine."
+rt_set TASK_TURNS 1
+rt_set TASK_HEAL_RETRIES 0
+rt_set TASK_ARTIFACT_DIR "$T/task-tooltunnel"
+queue turn tooltunnel ok
+run_rt run_agent_task.sh > "$T/task-tooltunnel.log" 2>&1; rc=$?
+check_eq "runner exits 0 (retried once, then answered)" 0 "$rc"
+check_not_grep "run log: no content-filter refusal" "$T/task-tooltunnel.log" 'refused by a content filter'
+check_grep "run log: the transient was retried" "$T/task-tooltunnel.log" 'retrying the same turn once'
+check_eq "turns ran as planned (tooltunnel, ok)" "tooltunnel ok" "$(turns_seen)"
 case_end
 
 # ---- case: the pidfile mode of app detection ------------------------------------------------------
@@ -1694,7 +1822,7 @@ queue turn tools
 run_rt run_agent_task.sh > "$T/task-tools.log" 2>&1; rc=$?
 check_eq "runner exits 0" 0 "$rc"
 check_grep "run log: the turn is ok on the first attempt" "$T/task-tools.log" 'turn 1/1: ok \([0-9]+s, attempt 1\)'
-check_not_grep "run log: not treated as an empty run" "$T/task-tools.log" 'without any text or tool call'
+check_not_grep "run log: not treated as an empty run" "$T/task-tools.log" 'without any text'
 check_eq "turns ran as planned (tools only)" "tools" "$(turns_seen)"
 case_end
 
@@ -1706,6 +1834,7 @@ rt_set TASK_PROMPT "Exercise the fake engine."
 rt_set TASK_TURNS 1
 rt_set TASK_HEAL_RETRIES 0
 rt_set TASK_ARTIFACT_DIR "$T/task-noslot"
+rt_set TASK_TURNS 2                   # the slot is asked for twice: the warning must still come once
 rt_set RIFT_MAX_ACTIVE_TURNS 1
 rt_set RIFT_TURN_SLOTS_DIR "$T/slots-unusable"
 mkdir -p "$T/slots-unusable/slot.1"      # a directory where the slot file should be: nothing can open it
@@ -1728,10 +1857,14 @@ rt_set TASK_PROMPT "Exercise the fake engine."
 rt_set TASK_TURNS 1
 rt_set TASK_HEAL_RETRIES 0
 queue turn slow ok                       # runner A sits in a slow call; runner B answers
-( env ${RT_ENV[@]+"${RT_ENV[@]}"} FAKE_SLOW_S=90 TASK_ARTIFACT_DIR="$T/task-killed" \
-    bash .github/scripts/run_agent_task.sh > "$T/task-killed.log" 2>&1; echo $? > "$T/task-killed.rc" ) &
-for i in $(seq 1 60); do grep -q 'queue=turn' "$T/opencode.log" 2>/dev/null && break; sleep 0.5; done
-holder="$(pgrep -f 'bash .github/scripts/run_agent_task.sh' | head -1)"
+( env ${RT_ENV[@]+"${RT_ENV[@]}"} FAKE_SLOW_S=30 TASK_ARTIFACT_DIR="$T/task-killed" \
+    bash .github/scripts/run_agent_task.sh > "$T/task-killed.log" 2>&1; echo $? > "$T/task-killed.rc" ) & JOB=$!
+# ONLY this case's own runner is killed: the child of the subshell this case
+# started. (A lookup by command line once picked the lowest-pid runner on the
+# machine, which was a live soak's.)
+holder="$(pgrep -P "$JOB" -f 'run_agent_task.sh' | head -1)"
+for i in $(seq 1 60); do [ -n "$holder" ] && grep -q 'queue=turn' "$T/opencode.log" 2>/dev/null && break; sleep 0.5; holder="$(pgrep -P "$JOB" -f 'run_agent_task.sh' | head -1)"; done
+if [ -z "$holder" ]; then echo "    (runner A never started; nothing to kill)"; CASE_FAILED=1; fi
 [ -n "$holder" ] && pkill -9 -P "$holder" 2>/dev/null
 [ -n "$holder" ] && kill -9 "$holder" 2>/dev/null
 rt_set TASK_ARTIFACT_DIR "$T/task-after-kill"

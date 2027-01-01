@@ -59,10 +59,11 @@ WAZI_SERVICE_WAIT_S="$(rift_int "${WAZI_SERVICE_WAIT_S:-}" 240)"
 # Another process's heal may be bouncing the shared engine. Wait this long for
 # it instead of starting a second bounce that would undo the first. The
 # default is a whole heal at its slowest: every pass at its full rotation
-# wait, service wait and probe timeout. A heal that long is legitimate (live:
+# wait, service stop (60), service wait, egress-routing wait (60) and probe
+# timeout (120), about 1090 s a pass. A heal that long is legitimate (live:
 # 1102 s), and a waiter that gave up at 900 s retried into the middle of the
 # bounces it was waiting out.
-WAZI_HEAL_LOCK_WAIT_S="$(rift_int "${WAZI_HEAL_LOCK_WAIT_S:-}" $(( WAZI_HEAL_PASSES * (WAZI_ROTATION_WAIT_S + WAZI_SERVICE_WAIT_S + 120) + 120 )))"
+WAZI_HEAL_LOCK_WAIT_S="$(rift_int "${WAZI_HEAL_LOCK_WAIT_S:-}" $(( WAZI_HEAL_PASSES * (WAZI_ROTATION_WAIT_S + WAZI_SERVICE_WAIT_S + 260) + 120 )))"
 WAZI_SERVICE_POLL_S="$(rift_int "${WAZI_SERVICE_POLL_S:-}" 5)"
 # The probe asks the workload's own model when the caller names it
 # (WAZI_WORKLOAD_MODEL): a probe that passes on another variant proves nothing
@@ -75,7 +76,6 @@ WAZI_PROBE_MODEL="${WAZI_PROBE_MODEL:-${WAZI_WORKLOAD_MODEL:-opencode/deepseek-v
 # For OpenCode's own provider that host is opencode.ai. With another provider,
 # name its host(s) in RIFT_GATEWAY_ENGINE_URL (space separated) to have them
 # checked as well; an empty value skips the check.
-RIFT_GATEWAY_ENGINE_URL="${RIFT_GATEWAY_ENGINE_URL-$( [ "${WAZI_PROBE_MODEL#opencode/}" != "$WAZI_PROBE_MODEL" ] && echo "https://opencode.ai/" || echo "" )}"
 # The exit IP that hit the wall, captured by the caller BEFORE the call that
 # hit it. When the active exit already differs when the wait begins, the
 # rotation is already done and the wait is skipped.
@@ -155,13 +155,13 @@ rift_gateway_check() {
   [ "$RIFT_GATEWAY_CODE" = "200" ] || RIFT_GATEWAY_STATUS="unhealthy"
   # ...and the engine's own host through the same proxy. Any answer at all
   # (2xx, 3xx) means the tunnel opened; 000 means it was refused.
-  if [ "$RIFT_GATEWAY_STATUS" = ok ] && [ -n "${RIFT_GATEWAY_ENGINE_URL:-}" ]; then
-    read -ra urls <<<"$RIFT_GATEWAY_ENGINE_URL"
+  if [ "$RIFT_GATEWAY_STATUS" = ok ]; then
+    read -ra urls <<<"$(rift_engine_host_urls)"
     for url in "${urls[@]}"; do
-      code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -x "http://127.0.0.1:${port}" "$url" 2>/dev/null)"
-      case "$code" in
-        2??|3??) continue ;;
-      esac
+      code=000; rc=0
+      code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -x "http://127.0.0.1:${port}" "$url" 2>/dev/null)" || rc=$?
+      # Any answer from the origin (200, 403, 429...) means the tunnel opened.
+      if [ "$rc" -eq 0 ] && [ "$code" != "000" ] && [ -n "$code" ]; then continue; fi
       RIFT_GATEWAY_STATUS="unhealthy"; RIFT_GATEWAY_CODE="$code"; RIFT_GATEWAY_FAILED_URL="$url"
     done
   fi
@@ -504,14 +504,15 @@ do_heal() {
   # failed with the wall verdict, and this caller's problem is the wall too.
   # A heal that failed for another reason, or a caller who wants a bounce
   # after a non-quota failure, must still run its own.
-  # ...and only while the exit is still the one this caller burned: a
-  # rotation since that failure means an exit nobody has probed yet, worth
-  # a pass of our own.
+  # ...and only while the exit is still the one that heal's last probe burned
+  # (a heal rotates as it goes, so this caller's burned exit is old news): a
+  # rotation since that failure means an exit nobody has probed yet, worth a
+  # pass of our own.
   local failed_verdict; failed_verdict="$(rift_last_event_value heal.failed verdict)"
   local active_at_entry; active_at_entry="$(egress_exit_ip)"
   if [ -n "$failed_after" ] && [ "$failed_after" -ge "$requested_ms" ] \
      && [ "${WAZI_HEAL_CAUSE:-wall}" = "wall" ] && [ "$failed_verdict" = "wall" ] \
-     && { [ -z "${WAZI_BURNED_EXIT_IP:-}" ] || [ "$active_at_entry" = "$WAZI_BURNED_EXIT_IP" ]; }; then
+     && { [ -z "${WAZI_BURNED_EXIT_IP:-}" ] || [ "$active_at_entry" = "$(rift_last_event_value heal.failed exit_ip)" ]; }; then
     log "another heal failed after this one was asked for; not repeating it."
     emit_event heal.not_repeated "waited_ms:=$(( $(date +%s%3N) - requested_ms ))" "verdict=$failed_verdict" "pid:=$$"
     return 1

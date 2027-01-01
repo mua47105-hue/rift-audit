@@ -75,7 +75,7 @@ only.
 | `rotation.detected` | the app's own watchdog rotated while a call or turn was running | `source`, `seq`, `attempt`, `count_before`, `count_after`, `exit_ip`, `transport` |
 | `rotation.stalled` | the wait for a rotation ended early because the app's own exit search finished without a healthy exit; the pass bounces instead (a restart runs the search again) | `waited_s`, `reason` (`app_search_unhealthy`), `exit_ip` |
 | `run.quota_pause` | no exit has free quota left and the provider said when the window resets: the run waits for that | `unit`, `seq`, `attempt`, `retry_after_ms`, `pause_s` |
-| `run.quota_resume` | the pause is over; the call or turn is retried | `unit`, `seq`, `paused_s` |
+| `run.quota_resume` | the pause is over (and the app's own exit search has had time to find an exit with quota: `search_wait_s`) ; the call or turn is retried | `unit`, `seq`, `paused_s`, `search_wait_s` (optional) |
 | `turn.slot_taken` | the turn took one of the machine's turn slots before its request went out (`RIFT_MAX_ACTIVE_TURNS`) | `slot`, `waited_s` |
 
 ## Reading a heal back
@@ -146,7 +146,7 @@ second healer that asks while the lock is taken waits for it
 `heal.verified` was written after it asked. If so it probes instead of
 bouncing again (`heal.coalesced`, then `heal.verified` with
 `coalesced=true`); the shared engine is bounced once per wall, not once per
-runner. A healer that waits longer than `WAZI_HEAL_LOCK_WAIT_S` (900 s) gives
+runner. A healer that waits longer than `WAZI_HEAL_LOCK_WAIT_S` (by default a whole heal at its slowest, about 3420 s with the standard knobs) gives
 up with `heal.lock_timeout` and bounces nothing.
 
 A probe is one call. A turn is many. So a heal that ended on the same exit

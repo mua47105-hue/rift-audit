@@ -169,10 +169,15 @@ if last is not None:
 PY
 )"
   if [ -n "$last_error" ]; then
+    # The engine said its last word: it decides, also when it is neither the
+    # wall nor a refusal (a transport error after a tool read a file called
+    # "moderation" is a transient failure, not a final refusal).
     case "$(printf '%s' "$last_error" | rift_classify_text -)" in
-      filtered) echo filtered; return 0 ;;
-      wall) echo free_limit; return 0 ;;
+      filtered) echo filtered ;;
+      wall) echo free_limit ;;
+      *) echo other ;;
     esac
+    return 0
   fi
   {
     tail -c "+$((event_offset + 1))" "$turn_event_log" 2>/dev/null || true
@@ -369,7 +374,7 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
         # run's, an earlier window's) or a heal that failed while the app
         # still had a healthy exit says nothing: pausing then would sleep for
         # an hour on an engine that has quota.
-        if rift_no_quota_since "$heal_start_ms"; then no_quota=1; fi
+        if RIFT_ENGINE_MODEL="$model_in_use" rift_no_quota_since "$heal_start_ms"; then no_quota=1; fi
       fi
       # No exit with quota left and the provider said when the window resets:
       # wait for that instead of bouncing in circles. The pause is free and
@@ -384,7 +389,11 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
           printf '[agent-task] turn %d/%d: no exit has free quota left; the provider says the window resets in %d minutes. Pausing %ds (pause %d of %d), then retrying.\n' \
             "$turn" "$TASK_TURNS" "$(( retry_after_ms / 60000 ))" "$pause_s" "$pauses" "$TASK_QUOTA_PAUSES_PER_TURN"
           sleep "$pause_s"
-          emit_event run.quota_resume "pid:=$$" "unit=turn" "seq:=$turn" "paused_s:=$pause_s"
+          # The window is open. The app has to find an exit with quota before
+          # a call can use it: it searches about every five minutes, and a
+          # call sent before that dies on a dead tunnel. Give it time.
+          search_wait="$(rift_wait_app_search "${WAZI_RESUME_WAIT_S:-390}")"
+          emit_event run.quota_resume "pid:=$$" "unit=turn" "seq:=$turn" "paused_s:=$pause_s" "search_wait_s:=$search_wait"
           continue
         fi
       fi
