@@ -1,0 +1,79 @@
+name: Relay E2E
+
+# The FocusCode-style phone link: relay + bridge (attached to the Wazi app's
+# engine) + a simulated phone. Unit tests need no engine; the e2e job needs
+# the app installed exactly as the quota smoke does.
+#
+# PASS (e2e) = the phone's prompt is answered by the real model through the
+# relay, the reply echoes a marker unique to that run, and exactly one engine
+# run happened across (a) a duplicate send, (b) a relay restart mid-chat.
+
+on:
+  push:
+    branches: [main]
+    paths: ["rift/**", ".github/workflows/relay-e2e.yml"]
+  pull_request:
+    paths: ["rift/**", ".github/workflows/relay-e2e.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "aiohttp>=3.9,<4" "websockets>=14,<17"
+      - name: Protocol, relay and bridge tests (real sockets, fake engine)
+        run: python3 -m unittest discover -s rift/tests -t . -v
+
+  e2e:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: relay-e2e
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "aiohttp>=3.9,<4" "websockets>=14,<17"
+
+      - name: Restore Wazi app cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/bin/opencode
+            ~/wazi
+          key: wazi-app-3.0.0-v1
+
+      - name: Install Wazi Code app (engine + egress runtime)
+        run: bash .github/scripts/install_wazi_cli.sh
+
+      - name: Start Wazi Code app (background service + egress gateway)
+        run: bash .github/scripts/start_wazi_app.sh
+
+      - name: Phone link e2e - duplicate send is one run
+        run: bash rift/e2e/relay_e2e.sh --duplicate
+
+      - name: Phone link e2e - relay restart mid-conversation
+        run: RIFT_RELAY_BOUNCE=1 bash rift/e2e/relay_e2e.sh
+
+      - name: Upload e2e logs (device ids and counts only; no tokens)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relay-e2e-${{ github.run_id }}
+          retention-days: 7
+          path: |
+            /tmp/rift-e2e/relay.log
+            /tmp/rift-e2e/bridge.log
+            /tmp/rift-e2e/last-run.json
+          if-no-files-found: ignore
