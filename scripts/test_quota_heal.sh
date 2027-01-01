@@ -327,6 +327,13 @@ case "$sub" in
     case "$raw" in *+rotate*) rift_fake_rotate ;; esac
     case "$raw" in *+heal*) rift_fake_heal_verified ;; esac
     case "$behaviour" in
+      slow)
+        sleep "${FAKE_SLOW_S:-3}"
+        case "$queue" in
+          turn) echo "{\"type\":\"text\",\"text\":\"turn done\"}" ;;
+          *) echo "FC_OK" ;;
+        esac
+        exit 0 ;;
       ok)
         case "$queue" in
           probe) echo "FC_OK" ;;
@@ -460,6 +467,8 @@ rt_fresh() {   # the baseline environment for a case: every path inside $T, fast
     "WAZI_SERVICE_WAIT_S=20"
     "WAZI_HEAL_RETRY_DELAY_S=1"
     "WAZI_QUOTA_PAUSE_MAX_S=0"      # waiting for a window reset is off unless a case asks for it
+    "RIFT_MAX_ACTIVE_TURNS=0"       # no limit on concurrent turns unless a case sets one
+    "RIFT_TURN_SLOTS_DIR=$T/slots"  # never the machine-wide slot directory
     "FAKE_APP_ARGV0=$APP_ARGV0"
   )
   rt_set RIFT_HEAL_LOCK "$T/rift-heal.lock"      # never the machine-wide default
@@ -1216,6 +1225,63 @@ check "events: the wait began, stalled at once, and the pass bounced and verifie
   ev subseq rotation.wait.begin rotation.stalled bounce.begin probe heal.verified
 check "events: the stall names the reason" ev has rotation.stalled "reason=app_search_unhealthy"
 check "events: no rotation.timeout (nothing waited for the full wait)" ev notype rotation.timeout
+case_end
+
+# ---- case AC: at most N turns use the engine at once ---------------------------------------------
+case_begin "agent task: RIFT_MAX_ACTIVE_TURNS=1 -> a second runner's turn waits for the first one's turn to end (run_agent_task.sh)"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"
+rt_set TASK_PROMPT "Exercise the fake engine."
+rt_set TASK_TURNS 1
+rt_set TASK_ARTIFACT_DIR "$T/task-slots"
+rt_set RIFT_MAX_ACTIVE_TURNS 1
+rt_set FAKE_SLOW_S 4
+queue turn slow ok
+run_rt run_agent_task.sh > "$T/task-slots-a.log" 2>&1 &
+A=$!
+sleep 0.5      # A has its slot and its turn is in flight
+run_rt run_agent_task.sh > "$T/task-slots-b.log" 2>&1 &
+B=$!
+wait $A; rc_a=$?
+wait $B; rc_b=$?
+check_eq "both runners exit 0" "0 0" "$rc_a $rc_b"
+check "events: two slots taken, one of them after a wait of at least 3 s" \
+  python3 -I -c '
+import json, sys
+ev = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+taken = [e for e in ev if e["event"] == "turn.slot_taken"]
+waits = sorted(e["waited_s"] for e in taken)
+sys.exit(0 if len(taken) == 2 and waits[0] <= 1 and waits[1] >= 3 and taken[0]["slot"] == taken[1]["slot"] else 1)' "$EVENTS"
+check "events: the second runner got its slot only after the first turn ended (3 s or more after its own start)" \
+  python3 -I -c '
+import json, sys
+ev = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+begins = {e["pid"]: e["ts"] for e in ev if e["event"] == "run.begin"}
+waits = sorted(e["ts"] - begins[e["pid"]] for e in ev if e["event"] == "turn.slot_taken")
+sys.exit(0 if len(waits) == 2 and waits[0] <= 1000 and waits[1] >= 3000 else 1)' "$EVENTS"
+check_grep "run log B: the wait is reported" "$T/task-slots-b.log" 'waited [0-9]+s for a free turn slot \(1 of 1\)'
+check_eq "turns ran as planned" "slow ok" "$(turns_seen)"
+case_end
+
+# ---- case CF: a heal that failed elsewhere is not repeated by those who waited -------------------
+case_begin "concurrency: a heal that failed while others were waiting for the lock is not repeated by them"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"; : > "$EVENTS"
+queue probe fail fail fail
+rt_set WAZI_HEAL_PASSES 2
+rt_set WAZI_BURNED_EXIT_IP "$(egress get ip)"
+run_rt start_wazi_app.sh heal > "$T/heal-fails.log" 2>&1 &
+H=$!
+sleep 1      # the first healer holds the lock
+( sleep 1; echo "rift_second_healer_ready" ) >/dev/null 2>&1 &
+run_rt start_wazi_app.sh heal > "$T/heal-waits.log" 2>&1; rc=$?
+wait $H; rc_h=$?
+check_eq "the first heal fails (exit 1)" 1 "$rc_h"
+check_eq "the waiting heal fails too (exit 1), without probing again" 1 "$rc"
+check_grep "log: it says why" "$T/heal-waits.log" "another heal failed after this one was asked for; not repeating it"
+check "events: one heal.failed by the first healer, one heal.not_repeated by the second" \
+  ev subseq heal.failed heal.not_repeated
+check_eq "the engine was probed only by the first healer (two passes)" "fail fail" "$(grep 'queue=probe' "$T/opencode.log" | sed -E 's/.*behaviour=//' | tr '\n' ' ' | sed 's/ $//')"
 case_end
 
 # ---- case C1: two runners hit the wall at the same moment ---------------------------------------

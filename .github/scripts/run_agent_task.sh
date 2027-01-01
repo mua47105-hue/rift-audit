@@ -31,6 +31,10 @@ set -uo pipefail
 #                             The wall is the quota's doing, not the turn's.
 #   WAZI_RETRY_HEAL_WAIT_S   (300) longest a transient retry waits for a heal
 #                             in progress before it goes out
+#   RIFT_MAX_ACTIVE_TURNS   (3) how many turns may use the engine at the same
+#                             time, per machine (RIFT_TURN_SLOTS_DIR); 0 = no
+#                             limit. Several half-finished turns spend quota
+#                             and complete nothing.
 #   TASK_QUOTA_PAUSES_PER_TURN  (2) how often a turn may wait for the free
 #                             window to reset. The window is about an hour per
 #                             exit; when no exit has quota left, the provider's
@@ -71,6 +75,8 @@ WAZI_BOUNCE_ROTATION_WAIT_S="$(rift_int "${WAZI_BOUNCE_ROTATION_WAIT_S:-}" 240)"
 TASK_HEAL_TIME_BUDGET_S="$(rift_int "${TASK_HEAL_TIME_BUDGET_S:-}" 900)"
 WAZI_RETRY_HEAL_WAIT_S="$(rift_int "${WAZI_RETRY_HEAL_WAIT_S:-}" 300)"
 TASK_QUOTA_PAUSES_PER_TURN="$(rift_int "${TASK_QUOTA_PAUSES_PER_TURN:-}" 2)"
+RIFT_MAX_ACTIVE_TURNS="$(rift_int "${RIFT_MAX_ACTIVE_TURNS:-}" 3)"   # turns using the engine at once, per machine; 0 = no limit
+export RIFT_MAX_ACTIVE_TURNS
 
 log() { echo "[agent-task] $*"; }
 # The heal's probe asks this workload's model (see start_wazi_app.sh).
@@ -201,6 +207,13 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
       "$turn" "$TASK_TURNS" "$attempt" "$max_attempts" \
       "$([ "$runs" -gt "$attempt" ] && printf ', run %d (a free retry)' "$runs")" "$model_in_use"
 
+    # One of the machine's turn slots for the time the request is in flight
+    # (released before any heal or pause, so others can use the quota then).
+    rift_turn_slot_acquire
+    if [ "$RIFT_TURN_SLOT" -gt 0 ]; then
+      [ "$RIFT_TURN_SLOT_WAITED" -gt 0 ] && log "waited ${RIFT_TURN_SLOT_WAITED}s for a free turn slot (${RIFT_TURN_SLOT} of ${RIFT_MAX_ACTIVE_TURNS})"
+      emit_event turn.slot_taken "pid:=$$" "seq:=$turn" "attempt:=$attempt" "slot:=$RIFT_TURN_SLOT" "waited_s:=$RIFT_TURN_SLOT_WAITED"
+    fi
     rc=0
     event_offset="$(wc -c < "$turn_event_log")"
     error_offset="$(wc -c < "$turn_error_log")"
@@ -208,6 +221,7 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
     ip_before="$(printf '%s' "$state_before" | cut -d'|' -f3)"
     run_opencode_live "$model_in_use" "$TASK_BUDGET_MINUTES" \
       "$prompt_file" "$turn_event_log" "$turn_error_log" || rc=$?
+    rift_turn_slot_release
     turn_elapsed=$(( $(date +%s) - turn_start ))
     rift_note_rotation "$state_before" turn "$turn" "$attempt"
 

@@ -137,34 +137,59 @@ rift_wait_heal_idle() {
   echo "$waited"
 }
 
-# rift_last_heal_verified_ms -> the ts (ms) of the newest heal.verified in the
-#   events file, or nothing. Tells a healer that waited for the lock whether
-#   the heal it waited for succeeded after this one was asked for, and tells a
-#   runner whether a bounce landed on top of one of its attempts.
-rift_last_heal_verified_ms() {
-  python3 - "${RIFT_EVENTS_FILE:-${RIFT_RUN_DIR:-/tmp/wazi-smoke}/events.jsonl}" <<'PY' 2>/dev/null
+# rift_last_event_ms <event> -> the ts (ms) of the newest event of that name in
+#   the events file, or nothing.
+rift_last_event_ms() {
+  python3 -I - "${RIFT_EVENTS_FILE:-${RIFT_RUN_DIR:-/tmp/wazi-smoke}/events.jsonl}" "$1" <<'PY' 2>/dev/null
 import json
 import sys
 
-newest = None
+name, newest = sys.argv[2], None
 try:
     with open(sys.argv[1], encoding="utf-8") as handle:
         for line in handle:
-            line = line.strip()
-            if '"heal.verified"' not in line:
+            if '"' + name + '"' not in line:
                 continue
             try:
                 event = json.loads(line)
             except ValueError:
                 continue
-            if event.get("event") == "heal.verified" and isinstance(event.get("ts"), int):
-                newest = event["ts"] if newest is None else max(newest, event["ts"])
+            if isinstance(event, dict) and event.get("event") == name and isinstance(event.get("ts"), int):
+                newest = max(newest or 0, event["ts"])
 except OSError:
     pass
 if newest is not None:
     print(newest)
 PY
+  return 0
 }
+# The ts of the newest heal.verified. Tells a healer that waited for the lock
+# whether the heal it waited for succeeded after this one was asked for, and a
+# runner whether a bounce landed on top of one of its attempts.
+rift_last_heal_verified_ms() { rift_last_event_ms heal.verified; }
+
+# Turn slots: no more than RIFT_MAX_ACTIVE_TURNS (runner default 3; 0 = no
+# limit) turns use the one engine at the same time. Quota spent on eight
+# half-finished turns completes nothing; spent on three finished turns it is
+# progress. A slot is a lock on a file in RIFT_TURN_SLOTS_DIR (default
+# /tmp/rift-turn-slots, one directory per machine), held on fd 8 by the turn's
+# runner and released by rift_turn_slot_release or by the runner's exit.
+rift_turn_slot_acquire() {
+  RIFT_TURN_SLOT=0 RIFT_TURN_SLOT_WAITED=0
+  local n="${RIFT_MAX_ACTIVE_TURNS:-0}" i dir="${RIFT_TURN_SLOTS_DIR:-/tmp/rift-turn-slots}" waited=0
+  [ "$n" -gt 0 ] 2>/dev/null || return 0
+  mkdir -p "$dir" 2>/dev/null || return 0
+  while :; do
+    for i in $(seq 1 "$n"); do
+      exec 8>"$dir/slot.$i" 2>/dev/null || continue
+      if flock -n 8 2>/dev/null; then RIFT_TURN_SLOT=$i RIFT_TURN_SLOT_WAITED=$waited; return 0; fi
+      exec 8>&-
+    done
+    [ "$(( waited % 60 ))" -eq 0 ] && printf '[rift] another turn is using the engine; waiting for a free turn slot (%d/%d busy, %ds so far).\n' "$n" "$n" "$waited" >&2
+    sleep 2; waited=$((waited + 2))
+  done
+}
+rift_turn_slot_release() { exec 8>&- 2>/dev/null; RIFT_TURN_SLOT=0; }
 
 # rift_bounce_overlapped <attempt_start_ms> [own_heal_ms] -> exit 0 when the
 #   engine was bounced under the attempt that started at that moment by

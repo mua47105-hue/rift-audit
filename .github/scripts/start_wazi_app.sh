@@ -467,6 +467,16 @@ do_start() {
 do_heal() {
   local requested_ms; requested_ms="$(date +%s%3N)"
   rift_heal_lock || return 1
+  # While this healer waited, another one may have FAILED a heal of the same
+  # engine: the same exits, the same result. Not repeating it saves the
+  # shared engine three bounces per runner that was waiting (eight runners
+  # waited in a live soak; each would have bounced three times).
+  local failed_after; failed_after="$(rift_last_event_ms heal.failed)"
+  if [ -n "$failed_after" ] && [ "$failed_after" -ge "$requested_ms" ]; then
+    log "another heal failed after this one was asked for; not repeating it."
+    emit_event heal.not_repeated "waited_ms:=$(( $(date +%s%3N) - requested_ms ))" "pid:=$$"
+    return 1
+  fi
   app_running || { log "app is not running; starting it."; do_start; return $?; }
   local pass=1 verdict=0 probes=0 last_verdict=other baseline baseline_last pass_ip
   local probe_count probe_last probe_ip

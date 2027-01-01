@@ -84,6 +84,8 @@ SCHEMA: dict[str, dict[str, str]] = {
     "rotation.stalled": {"waited_s": "int", "reason": "str", "exit_ip": "str"},
     "run.quota_pause": {"unit": "str", "seq": "int", "attempt": "int", "retry_after_ms": "int", "pause_s": "int"},
     "run.quota_resume": {"unit": "str", "seq": "int", "paused_s": "int"},
+    "turn.slot_taken": {"slot": "int", "waited_s": "int"},
+    "heal.not_repeated": {"waited_ms": "int"},
 }
 # Optional fields: present only on some occurrences.
 OPTIONAL: dict[str, dict[str, str]] = {
@@ -103,6 +105,7 @@ OPTIONAL: dict[str, dict[str, str]] = {
     "run.begin": {"unit": "str", "pid": "int", "max_consecutive_failures": "int"},
     "run.stopped": {"unit": "str", "pid": "int", "consecutive_fails": "int"},
     "run.quota_pause": {"pid": "int"}, "run.quota_resume": {"pid": "int"},
+    "turn.slot_taken": {"pid": "int", "seq": "int", "attempt": "int"}, "heal.not_repeated": {"pid": "int"},
     "run.summary": {"unit": "str", "pid": "int", "transient_retries": "int"},
     "turn.fresh_exit": {"pid": "int"}, "call.fresh_exit": {"pid": "int"},
 }
