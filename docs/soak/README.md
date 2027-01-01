@@ -14,15 +14,16 @@ All four runs below used the real Wazi app and the real free model
 (`scripts/events_evidence.py`) accepts run 1; it rejects run 2 for the
 two defects that run exposed (a coalesced heal's probe not counted in
 `heal.verified.probes`; a heal still open when the run was stopped) and
-run 3 because the run was stopped in the middle of a heal. It accepts
-run 4. The fixes are in the code; the recorded events are left as recorded.
+run 3 because the run was stopped in the middle of a heal. It rejects run 4
+for one accounting error by the 15:00 code (below). The fixes are in the code; the
+recorded events are left as recorded.
 
 | Run | Code | Workers × turns | Result | What it showed |
 |---|---|---|---|---|
 | [1](run1-first-contact/) | before the load fixes | 8 × 3 | **8/8 passed**, 24 turns, 623 s | No wall at all: the exits had quota. Nothing to learn about healing. |
 | [2](run2-before-load-fixes/) | before the load fixes | 8 × 6 | stopped after 39 min; **0/8 finished**; 5–6 turns done per worker; **3 turns lost** | The load fixes below, one after another. |
 | [3](run3-pool-empty/) | healer fixes only | 8 × 6 | stopped after 13 min | The free tier is an hourly window; every exit was spent. |
-| [4](run4-after/) | the fixes of 15:00 | 8 × 6 | **44 of 48 answered, none lost** (3 h 25 min in) | The load fixes hold; a dead tunnel after a bounce, and a lock wait shorter than a heal. |
+| [4](run4-after/) | the fixes of 15:00 | 8 × 6 | **46 of 48 answered, none lost** (4 h 09 min) | The load fixes hold; a dead tunnel after a bounce, and a lock wait shorter than a heal. |
 
 ## Run 2: what eight workers did to the runtime
 
@@ -98,18 +99,19 @@ now runs a snapshot of the committed scripts, see below).
 
 | | Run 2 (before the load fixes) | Run 4 (after) |
 |---|---|---|
-| Turns answered | 44 of 48 when stopped (39 min) | **44 of 48**, none marked failed (3 h 25 min in) |
+| Turns answered | 44 of 48 when stopped (39 min) | **46 of 48**, none marked failed (4 h 09 min) |
 | Turns lost (marked failed) | 3 | 0 |
 | Wall hits | 33 | 6 |
-| Bounces of the shared engine | 9 | 7 |
-| Heals | 36 (33 of them probe-only) | 3, none overlapping |
+| Bounces of the shared engine | 9 | 13 (3 of the first cycle, then 10 while the tunnel was dead) |
+| Heals | 36 (33 of them probe-only) | 5, none overlapping |
 | Pauses for a window reset | not a thing the runtime could do | 5; four resumed on time, the fifth belonged to the worker killed at 18:20 |
-| Workers that finished | 0 of 8 | 5 with a summary, 1 more with all six turns answered |
+| Workers that finished | 0 of 8 | 6 with a pass verdict, 1 more with all six turns answered |
 
 The evidence is in [run4-after/](run4-after/): the events, the report
-`soak_report.py` prints for them, five workers' summaries, and how each
-worker's runner ended. The strict verifier accepts the events once the last
-heal in them has ended.
+`soak_report.py` prints for them, six workers' summaries, and how each
+worker's runner ended. The strict verifier rejects the events for one
+reason: worker 6's `run.summary`, written by the code of 15:00, counts its
+healed turn twice. The committed code counts it once, and a case checks it.
 
 What the timeline shows, in order:
 
@@ -158,11 +160,13 @@ and not one `rotation finished` line,
 [the log as the last bounce left it](run4-after/app-log-tail.txt); the stall
 detector did not read that line then). When the window reset at about
 18:20 the app still had no exit it considered healthy, and the last
-worker's call died on the dead tunnel (`ERR_PROXY_TUNNEL`, 128 s). The
-committed code pauses in this state on evidence (the app's search found
-nothing and the engine's host is unreachable), and gives the app's next
-search time after a pause before it sends a call. Neither has been shown
-live.
+worker's call died on the dead tunnel (`ERR_PROXY_TUNNEL`, 128 s). Its
+runner, the 15:00 code, retried and bounced for 45 minutes; at 19:07 the
+tunnel answered again and the turn went through on its third attempt, and
+the sixth turn followed. The committed code pauses in this state on
+evidence (the app's search found nothing and the engine's host is
+unreachable), and gives the app's next search time after a pause before it
+sends a call. Neither has been shown live.
 
 Two workers' runners were damaged by the author, not by the runtime:
 worker 8 answered all six turns and then exited before its summary (its

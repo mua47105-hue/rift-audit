@@ -1,23 +1,26 @@
-events: 372 over 12202.0s
-counts: app.launch=7, app.stop=7, bounce.begin=7, bounce.done=6, bounce.failed=1, call=54, call.retry=3, egress.routing=6, gateway.ready=6, gateway.timeout=1, gateway.unhealthy=135, heal.begin=4, heal.bounce_failed=1, heal.failed=2, heal.lock_taken=6, heal.lock_timeout=1, heal.not_repeated=2, heal.pass=8, heal.probe_failed=3, heal.verified=1, probe=6, rotation.stalled=4, rotation.wait.begin=5, run.begin=8, run.quota_pause=5, run.quota_resume=4, run.summary=5, service.alive=7, service.ready=6, service.unhealthy=1, turn.slot_taken=54, wall.hit=6
-heals: 3  (pairs overlapping in time: 0)
+events: 685 over 14962.1s
+counts: app.launch=13, app.stop=13, bounce.begin=13, bounce.done=8, bounce.failed=5, call=57, call.retry=3, egress.routing=8, gateway.ready=8, gateway.timeout=5, gateway.unhealthy=376, heal.begin=5, heal.bounce_failed=5, heal.failed=4, heal.lock_taken=7, heal.lock_timeout=1, heal.not_repeated=2, heal.pass=13, heal.probe_failed=5, heal.verified=1, probe=8, rotation.detected=1, rotation.stalled=4, rotation.timeout=2, rotation.wait.begin=6, run.begin=8, run.quota_pause=5, run.quota_resume=4, run.summary=6, service.alive=13, service.ready=8, service.unhealthy=5, turn.slot_taken=57, wall.hit=6
+heals: 5  (pairs overlapping in time: 0)
   heal 1: at 1836.3s, took 759.7s, passes=3 bounces=3 probes=['other', 'wall', 'wall'] -> heal.failed (wall)
   heal 2: at 6797.1s, took 320.7s, passes=1 bounces=1 probes=['ok'] -> heal.verified
   heal 3: at 7389.9s, took 1102.8s, passes=3 bounces=3 probes=['other', 'other'] -> heal.failed (other)
-bounces in total: 7; wall hits: 6
-calls that failed for a non-quota reason near a heal: 2
+  heal 4: at 12201.8s, took 1169.1s, passes=3 bounces=3 probes=['other'] -> heal.failed (other)
+  heal 5: at 13488.2s, took 1203.0s, passes=3 bounces=3 probes=['other'] -> heal.failed (other)
+bounces in total: 13; wall hits: 6
+calls that failed for a non-quota reason near a heal: 3
   at 2074.6s: unit=turn seq=3 attempt=1 rc=1 seconds=660
   at 7001.5s: unit=turn seq=4 attempt=1 rc=1 seconds=283
-workers seen: 8  turns ok: 44  turns lost: 0  free retries after a fresh exit: 0  retries after another runner's bounce: 0
+  at 12201.7s: unit=turn seq=5 attempt=1 rc=1 seconds=82
+workers seen: 8  turns ok: 46  turns lost: 0  free retries after a fresh exit: 0  retries after another runner's bounce: 0
   pid 25914: turns ok=6 lost=0 walls=0 retries=0 (collateral 0) fresh exits=0  finished
   pid 26025: turns ok=6 lost=0 walls=0 retries=0 (collateral 0) fresh exits=0  finished
   pid 26181: turns ok=6 lost=0 walls=0 retries=0 (collateral 0) fresh exits=0  finished
   pid 26302: turns ok=4 lost=0 walls=2 retries=2 (collateral 0) fresh exits=0  running
   pid 26614: turns ok=6 lost=0 walls=0 retries=0 (collateral 0) fresh exits=0  finished
-  pid 26773: turns ok=4 lost=0 walls=3 retries=1 (collateral 0) fresh exits=0  running
+  pid 26773: turns ok=6 lost=0 walls=3 retries=1 (collateral 0) fresh exits=0  finished
   pid 26996: turns ok=6 lost=0 walls=0 retries=0 (collateral 0) fresh exits=0  finished
   pid 27131: turns ok=6 lost=0 walls=1 retries=0 (collateral 0) fresh exits=0  running
-turn slots: 54 taken; 9 after a wait; median wait 0s, longest 1526s; sum of waits 6014s
+turn slots: 57 taken; 9 after a wait; median wait 0s, longest 1526s; sum of waits 6014s
 QUOTA PAUSE at 2596.1s: unit=turn seq=3 pid=26773 retry_after_ms=4324000 pause_s=4200
 QUOTA PAUSE at 2596.3s: unit=turn seq=5 pid=27131 retry_after_ms=3779000 pause_s=3719
 QUOTA PAUSE at 2626.1s: unit=turn seq=3 pid=26302 retry_after_ms=3948000 pause_s=3888
@@ -29,3 +32,4 @@ run.summary 2: ok=6 healed=0 failed=0 of 6 in 863s stopped=False transient_retri
 run.summary 3: ok=6 healed=0 failed=0 of 6 in 1270s stopped=False transient_retries=0
 run.summary 4: ok=6 healed=0 failed=0 of 6 in 1527s stopped=False transient_retries=0
 run.summary 5: ok=6 healed=0 failed=0 of 6 in 1539s stopped=False transient_retries=0
+run.summary 6: ok=6 healed=1 failed=0 of 6 in 14952s stopped=False transient_retries=1
