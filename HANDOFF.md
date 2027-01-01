@@ -78,19 +78,23 @@ The merge kept **your conventions** and put the audit's logic behind them:
 
 | Claim | How it was checked |
 |---|---|
-| Heal and load fixes | `scripts/test_quota_heal.sh`: 37 cases, real scripts on a fake runtime, no network. Each fix has a case that failed before it, and a case for what must *not* happen (the circuit breaker still trips; nothing pauses without a reset time; a same-exit heal extends nothing). |
-| Your tests still pass | `verify/test_heal.sh` (3 of 3 runs), `verify/test_patterns.sh` 26 cases, `scripts/test_events_evidence.py` 19, the Phase 0 checks unchanged |
+| Heal and load fixes | `scripts/test_quota_heal.sh`: 43 cases, real scripts on a fake runtime, no network; the strict verifier runs on every case's events. Each fix has a case that failed before it, and a case for what must *not* happen (the circuit breaker still trips; nothing pauses without a reset time, or after a heal that failed for another reason; an app that alternates between two burned exits does not make attempts free). |
+| Your tests still pass | `verify/test_heal.sh` against the upstream template (3 of 3 runs here; a reviewer who used a different reference script saw one failure in three, in scenario S2), `verify/test_patterns.sh` 26 cases, `scripts/test_events_evidence.py` 19, the Phase 0 checks unchanged |
 | Your receipt still verifies | `scripts/events_evidence.py` and `scripts/smoke_evidence.py` both PASS on `receipts/phase-1/sandbox/hammer` |
 | A real wall, healed | `docs/audit/heal-live-events.jsonl`: the first WARP exit burned too, second pass recovered, 70 s |
 | Lock on the real app | A real heal through the lock: taken, real bounce, gateway waited out, verified in 47 s, lock released |
 | Eight workers on one engine | `scripts/soak_concurrent.sh 8 6`, real coding tasks with tools. Run 1 (no wall): 8/8. Run 2 (before the load fixes): 3 turns lost, 9 bounces for 33 wall hits, 0 of 8 finished in 39 minutes. Run 4 (after): see [docs/soak/README.md](docs/soak/README.md) |
 | Phone link, live | A phone prompt answered by the real model through relay and bridge; a duplicate send, a dropped connection and a relay restart each produced exactly one run |
 | Independent comparison | A separate agent, given the two branches unlabelled, preferred the integrated branch on the heal, readiness, rotation wait and stop rule, and your branch on the event stream — which is why the event stream was fixed |
+| Second independent review | A separate agent reviewed the load fixes with no access to the author's reasoning and reproduced nine defects on a private copy (a killed runner holding its turn slot; a pause taken when quota existed and ending before the reset; "fresh exit" satisfied by two alternating exits; a failed heal over-generalised to every waiter; the stall detector reading only the log's tail; events the strict verifier rejects; and more). All are fixed in the commits after "Under load", each with a case. Its report is summarised in `docs/soak/README.md` and the commit messages. |
+| On GitHub runners | This repository's CI runs every suite on GitHub's own runners at each push; three runs failed there for reasons that never appeared here (two runners not asking at the same moment, a negative duration from a clock step, a duration disagreeing with its own timestamps), and each is fixed. See the Actions tab of `mua47105-hue/rift-audit`. |
 
 ### Not proven
 
-- Nothing in this repository has run on a GitHub runner. Everything live ran in one Linux sandbox.
+- No live quota run has happened on a GitHub runner. The Wazi app itself has only run in one Linux sandbox; on GitHub's runners only the test suites have run (see above).
 - The bridge's own heal trigger (it starts the heal when a run hits the wall) is unit-tested only.
+- `docs/audit/heal-live-events.jsonl` is evidence from the first audit, recorded before your event schema existed; the strict verifier rejects it for that reason, not because the heal failed.
+- A turn that exits 0 without any text is counted as answered. No such turn was seen in 38 live turns, but it is not checked for.
 - Quota walls are unpredictable: one exit served more than 300 model calls without one, another was exhausted on arrival. The hour-long window was measured on one model (`deepseek-v4.1-flash-free`) on one day.
 - The turn-slot limit of 3 is a judgement, not a measurement.
 
@@ -104,7 +108,7 @@ The merge kept **your conventions** and put the audit's logic behind them:
 ## Commands
 
 ```bash
-bash scripts/test_quota_heal.sh                            # 37 cases, about 6 minutes, no network
+bash scripts/test_quota_heal.sh                            # 43 cases, about 8 minutes, no network
 RIFT_CASE_ONLY="<words of a title>" bash scripts/test_quota_heal.sh   # one case in seconds
 UPSTREAM_START_SCRIPT=<template>/.github/scripts/start_wazi_app.sh bash verify/test_heal.sh
 python3 -m unittest discover -s rift/tests -t .            # phone link, 60 tests

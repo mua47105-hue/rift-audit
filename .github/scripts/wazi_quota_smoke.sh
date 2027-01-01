@@ -129,8 +129,9 @@ TRANSIENT_RETRIES=0
 CONSECUTIVE_FAILURES=0; BREAKER_OPEN=0
 START_TS="$(date +%s)"
 
-seq=1
+seq=1; STARTED=0
 while [ "$seq" -le "$WAZI_SMOKE_CALLS" ]; do
+  STARTED=$((STARTED + 1))   # calls started: a run stopped by the circuit breaker has attempted this many
   attempt=0 healed=0 retried=0 outcome="" last_verdict=other heal_time=0 last_heal_fresh=0
   state_before="" ip_before=""
   while :; do
@@ -245,7 +246,7 @@ ELAPSED=$(( $(date +%s) - START_TS ))
     echo "VERDICT: FAIL — ${FAILED} call(s) failed even after app self-healing."
   fi
 } | tee "$BASE_DIR/summary.txt"
-emit_event run.summary "ok:=$OK" "healed:=$HEALED" "failed:=$FAILED" "attempted:=$((seq-1))" "calls:=$WAZI_SMOKE_CALLS" \
+emit_event run.summary "ok:=$OK" "healed:=$HEALED" "failed:=$FAILED" "attempted:=$STARTED" "calls:=$WAZI_SMOKE_CALLS" \
   "rotations_start=$ROTS_START" "rotations_end=$ROTS_END" "elapsed_s:=$ELAPSED" \
   "stopped:=$([ "$BREAKER_OPEN" -eq 1 ] && echo true || echo false)" "transient_retries:=$TRANSIENT_RETRIES"
 

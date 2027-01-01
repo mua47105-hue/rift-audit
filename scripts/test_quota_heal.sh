@@ -187,9 +187,15 @@ rift_fake_ctl_get() {   # <key> <default> : newest value of a key in the control
   if [ -n "$line" ]; then printf '%s\n' "${line#*=}"; else printf '%s\n' "$2"; fi
 }
 rift_fake_heal_verified() {   # "+heal" on a behaviour: another runner's heal verifies while this request fails
+  # A complete heal by another process, as the strict verifier would want to read it.
   [ -n "${RIFT_EVENTS_FILE:-}" ] || return 0
-  printf '{"ts":%s,"event":"heal.verified","probes":1,"seconds":3.0,"rotations":11,"transport":"WARP built-in (MASQUE)","exit_ip":"198.51.100.90","pid":434343}\n' \
-    "$(date +%s%3N)" >> "$RIFT_EVENTS_FILE"
+  local now; now="$(date +%s%3N)"
+  {
+    printf '{"ts":%s,"event":"heal.begin","rotations":11,"transport":"WARP built-in (MASQUE)","exit_ip":"198.51.100.89","pid":434343}\n' "$((now - 3000))"
+    printf '{"ts":%s,"event":"bounce.begin"}\n' "$((now - 2900))"
+    printf '{"ts":%s,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":1.0,"out_bytes":5}\n' "$((now - 1000))"
+    printf '{"ts":%s,"event":"heal.verified","probes":1,"seconds":3.0,"rotations":11,"transport":"WARP built-in (MASQUE)","exit_ip":"198.51.100.90","pid":434343}\n' "$now"
+  } >> "$RIFT_EVENTS_FILE"
 }
 rift_fake_rotate() {   # the app's watchdog: a new exit becomes active (optionally a little later)
   local ips ip
@@ -1064,9 +1070,13 @@ BURNED="$(egress get ip)"
 rt_set WAZI_BURNED_EXIT_IP "$BURNED"
 python3 -I - "$EVENTS" "$BURNED" <<'PY'
 import json, sys, time
-event = {"ts": int(time.time() * 1000) + 5000, "event": "heal.verified", "probes": 1, "seconds": 3.0,
-         "rotations": 9, "transport": "WARP built-in (MASQUE)", "exit_ip": sys.argv[2], "pid": 424242}
-open(sys.argv[1], "a").write(json.dumps(event) + "\n")
+now = int(time.time() * 1000) + 5000     # stamped just after this healer's request
+def ev(ts, name, **fields):
+    return json.dumps(dict(ts=ts, event=name, **fields)) + "\n"
+with open(sys.argv[1], "a") as out:
+    out.write(ev(now - 3000, "heal.begin", rotations=9, transport="WARP built-in (MASQUE)", exit_ip=sys.argv[2], pid=424242))
+    out.write(ev(now - 1000, "probe", phase="heal", pass_=1, verdict="ok", rc=0, seconds=1.0, out_bytes=5).replace("pass_", "pass"))
+    out.write(ev(now, "heal.verified", probes=1, seconds=3.0, rotations=9, transport="WARP built-in (MASQUE)", exit_ip=sys.argv[2], pid=424242))
 PY
 ( sleep 1; egress rotate 198.51.100.71 >/dev/null ) &      # the next rotation, for the healer to wait for
 run_rt start_wazi_app.sh heal > "$T/heal-same-exit.log" 2>&1; rc=$?
@@ -1177,8 +1187,13 @@ check_eq "turns ran as planned (tunnel, tunnel under a bounce, ok)" "tunnel tunn
 check "events: the second retry is attributed to the bounce that overlapped the attempt" \
   ev has call.retry "seq=1" "reason=other" "collateral=true"
 check "events: two retries in total" ev count call.retry 2
-check "events: this runner bounced nothing and started no heal" ev notype bounce.begin
-check "events: no heal.begin by this runner" ev notype heal.begin
+check "events: this runner bounced nothing and started no heal (the only heal and bounce are the other runner's, pid 434343)" \
+  python3 -I -c '
+import json, sys
+ev = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+own = [e for e in ev if e["event"] in ("heal.begin", "heal.pass") and e.get("pid") != 434343]
+bounces = sum(1 for e in ev if e["event"] == "bounce.begin")   # the real bounce event carries no pid: the planted one is the only one allowed
+sys.exit(1 if own or bounces > 1 else 0)' "$EVENTS"
 case_end
 
 # ---- case Q1: the window is spent on every exit; the provider says when it resets ------------------
