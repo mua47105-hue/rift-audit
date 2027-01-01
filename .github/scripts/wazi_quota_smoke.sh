@@ -68,6 +68,8 @@ WAZI_SMOKE_CALLS="$(rift_int "${WAZI_SMOKE_CALLS:-}" 25)"
 WAZI_SMOKE_MODEL="${WAZI_SMOKE_MODEL:-opencode/deepseek-v4.1-flash-free#high}"
 CALL_TIMEOUT="$(rift_int "${WAZI_SMOKE_CALL_TIMEOUT:-}" 180)"
 WAZI_SMOKE_TRANSIENT_RETRY_S="$(rift_int "${WAZI_SMOKE_TRANSIENT_RETRY_S:-}" 5)"
+WAZI_SMOKE_HEAL_TIME_BUDGET_S="$(rift_int "${WAZI_SMOKE_HEAL_TIME_BUDGET_S:-}" 900)"   # per call: time it may spend on heals and still be healed again
+WAZI_RETRY_HEAL_WAIT_S="$(rift_int "${WAZI_RETRY_HEAL_WAIT_S:-}" 300)"                   # longest a transient retry waits for a heal in progress
 WAZI_MAX_CONSECUTIVE_FAILURES="$(rift_int "${WAZI_MAX_CONSECUTIVE_FAILURES:-}" 3)"
 
 EGRESS_JSON="${EGRESS_JSON:-$HOME/.config/ai.wazicode.desktop/egress/egress.json}"
@@ -129,7 +131,7 @@ START_TS="$(date +%s)"
 
 seq=1
 while [ "$seq" -le "$WAZI_SMOKE_CALLS" ]; do
-  attempt=0 healed=0 retried=0 outcome="" last_verdict=other
+  attempt=0 healed=0 retried=0 outcome="" last_verdict=other heal_time=0 last_heal_fresh=0
   state_before="" ip_before=""
   while :; do
     attempt=$((attempt + 1))
@@ -145,14 +147,26 @@ while [ "$seq" -le "$WAZI_SMOKE_CALLS" ]; do
     if [ "$verdict" -eq 2 ]; then
       emit_event call "seq:=$seq" "attempt:=$attempt" "verdict=wall" "rc:=$CALL_RC" "seconds:=$CALL_S" "rotations=$(egress_rotations)"
       emit_event wall.hit "seq:=$seq" "rotations=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)"
-      if [ "$healed" -eq 1 ]; then
+      # A second wall used to fail the call at once. With several runners on
+      # one exit the fresh exit is burned again before the retried call gets
+      # through: that is the quota, not the call. Keep healing while each heal
+      # brought an exit the call had not used and the call's heal budget lasts.
+      if [ "$healed" -ge 1 ] && { [ "$last_heal_fresh" -eq 0 ] || [ "$WAZI_SMOKE_HEAL_TIME_BUDGET_S" -le 0 ] || [ "$heal_time" -ge "$WAZI_SMOKE_HEAL_TIME_BUDGET_S" ]; }; then
         printf 'call %3d/%d: hit the wall again after its heal\n' "$seq" "$WAZI_SMOKE_CALLS"
         outcome=failed
         break
       fi
       printf 'call %3d/%d: free-tier window hit — app self-heal engaged\n' "$seq" "$WAZI_SMOKE_CALLS"
+      heal_t0="$(date +%s)"
       if heal_via_app "$ip_before"; then
-        healed=1
+        healed=$((healed + 1))
+        heal_time=$((heal_time + $(date +%s) - heal_t0))
+        last_heal_fresh=0
+        [ "$(egress_exit_ip)" != "$ip_before" ] && last_heal_fresh=1
+        if [ "$last_heal_fresh" -eq 1 ] && [ "$healed" -gt 1 ]; then
+          emit_event call.fresh_exit "seq:=$seq" "attempt:=$attempt" "exit_ip=$(egress_exit_ip)" \
+            "heal_s:=$heal_time" "budget_s:=$WAZI_SMOKE_HEAL_TIME_BUDGET_S"
+        fi
       else
         # Unchanged from before: a call whose heal did not verify is failed.
         printf 'call %3d/%d: the heal did not verify\n' "$seq" "$WAZI_SMOKE_CALLS"
@@ -167,7 +181,11 @@ while [ "$seq" -le "$WAZI_SMOKE_CALLS" ]; do
     if [ "$verdict" -ne 5 ] && [ "$retried" -eq 0 ]; then
       retried=1
       TRANSIENT_RETRIES=$((TRANSIENT_RETRIES + 1))
-      emit_event call.retry "seq:=$seq" "reason=other" "settle_s:=$WAZI_SMOKE_TRANSIENT_RETRY_S"
+      # Another runner's bounce may be in progress (the shared engine refuses
+      # tunnels for 20-55 s after one): a retry sent into that window fails
+      # again and costs the call. Wait for it first.
+      heal_wait="$(rift_wait_heal_idle "$WAZI_RETRY_HEAL_WAIT_S")"
+      emit_event call.retry "seq:=$seq" "reason=other" "settle_s:=$WAZI_SMOKE_TRANSIENT_RETRY_S" "heal_wait_s:=$heal_wait"
       printf 'call %3d/%d: no answer for a non-quota reason (verdict=%d); retrying the same call once in %ss\n' \
         "$seq" "$WAZI_SMOKE_CALLS" "$verdict" "$WAZI_SMOKE_TRANSIENT_RETRY_S"
       sleep "$WAZI_SMOKE_TRANSIENT_RETRY_S"
@@ -181,7 +199,7 @@ while [ "$seq" -le "$WAZI_SMOKE_CALLS" ]; do
     ok)
       CONSECUTIVE_FAILURES=0
       emit_event call "seq:=$seq" "attempt:=$attempt" "verdict=ok" "rc:=$CALL_RC" "seconds:=$CALL_S" "rotations=$(egress_rotations)"
-      if [ "$healed" -eq 1 ]; then
+      if [ "$healed" -ge 1 ]; then
         HEALED=$((HEALED + 1))
         printf 'call %3d/%d: healed (fresh exit)\n' "$seq" "$WAZI_SMOKE_CALLS"
       else

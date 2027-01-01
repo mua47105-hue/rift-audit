@@ -45,6 +45,7 @@ only.
 | `call` | every call, in the smoke and in the agent runner | `seq`, `attempt`, `verdict` (`ok`, `wall`, `other`), `rc`, `seconds`, `rotations`; the runner adds `unit=turn` |
 | `call.retry` | a non-quota failure is retried once | `seq`, `reason`, `settle_s`; `heal_wait_s` (how long the retry waited for a heal in progress), `collateral=true` (the attempt died under another runner's bounce) |
 | `turn.fresh_exit` | a wall hit was healed onto an exit this turn had not used: the next attempt does not count against `TASK_HEAL_RETRIES` | `seq`, `attempt`, `exit_ip`, `heal_s`, `budget_s` |
+| `call.fresh_exit` | the quota smoke's form of the same: a call that hit the wall again after its heal is healed again because that heal brought a new exit | `seq`, `attempt`, `exit_ip`, `heal_s`, `budget_s` |
 | `call.failed` | a call is given up | `seq`, `verdict`, `consecutive_fails`, `attempts` |
 | `wall.hit` | a call met the free-tier wall | `seq`, `rotations`, `transport`, `exit_ip` |
 | `run.stopped` | the stop rule fired | `reason`, `at_call`, `consecutive_fails` |
@@ -71,6 +72,9 @@ only.
 | `rotation.wait.begin` | the heal starts waiting for a new rotation | `baseline_count`, `wait_s`, and when known `baseline_last`, `burned_ip`, `exit_ip` |
 | `rotation.already_done` | the exit already differs from the burned one: no wait | `baseline_count`, `burned_ip`, `exit_ip` |
 | `rotation.detected` | the app's own watchdog rotated while a call or turn was running | `source`, `seq`, `attempt`, `count_before`, `count_after`, `exit_ip`, `transport` |
+| `rotation.stalled` | the wait for a rotation ended early because the app's own exit search finished without a healthy exit; the pass bounces instead (a restart runs the search again) | `waited_s`, `reason` (`app_search_unhealthy`), `exit_ip` |
+| `run.quota_pause` | no exit has free quota left and the provider said when the window resets: the run waits for that | `unit`, `seq`, `attempt`, `retry_after_ms`, `pause_s` |
+| `run.quota_resume` | the pause is over; the call or turn is retried | `unit`, `seq`, `paused_s` |
 
 ## Reading a heal back
 
@@ -79,6 +83,27 @@ A heal starts at `heal.begin` and ends at `heal.verified` or `heal.failed`;
 `probe` events with `phase=heal` show each try: a first probe with
 `verdict=other` and `out_bytes=0` followed by one with `verdict=ok` is the
 phase-0 finding F1, healed by the retry.
+
+## When there is no quota at all
+
+The free tier is a window of about an hour per exit. The engine's error
+event for the wall carries `retryAfterMs` (measured live on 2027-01-01:
+61 to 74 minutes). The app can reach a small pool of exits; with eight
+workers on one engine, every candidate was spent within the hour and
+rotation could not help until a window reset.
+
+The runtime reads the app's own log (`WAZI_APP_LOG`) for this: after a
+search that ends `rotation finished { healthy: false }` no rotation is
+coming, so the heal's wait stops at once (`rotation.stalled`) and the
+pass bounces, since a restart runs the search again. A heal that then
+still finds only burned exits fails after its passes instead of waiting
+ten minutes per pass.
+
+The agent runner then pauses the turn until the window resets
+(`run.quota_pause`, at most `TASK_QUOTA_PAUSES_PER_TURN` times, each
+pause capped by `WAZI_QUOTA_PAUSE_MAX_S`), and retries the turn for free
+afterwards. Without a `retryAfterMs` there is no pause and the turn
+fails as before.
 
 ## Validation
 

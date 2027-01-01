@@ -336,6 +336,10 @@ case "$sub" in
         exit 0 ;;
       wall)
         echo "{\"type\":\"error\",\"error\":\"provider.free-limit: FreeUsageLimitError\"}"
+        # ctl retry_after_ms=<ms>: the provider also says when the window resets
+        # (the real engine's error event carries error.retryAfterMs).
+        after="$(rift_fake_ctl_get retry_after_ms "")"
+        [ -n "$after" ] && echo "{\"type\":\"error\",\"error\":{\"type\":\"provider.free-limit\",\"status\":429,\"retryAfterMs\":$after}}"
         echo "Free usage limit reached" >&2
         exit 1 ;;
       tunnel) echo "ERR_PROXY_TUNNEL: Proxy refused to open a tunnel: 502 Bad Gateway" >&2; exit 1 ;;
@@ -455,6 +459,7 @@ rt_fresh() {   # the baseline environment for a case: every path inside $T, fast
     "WAZI_ROTATION_WAIT_S=8"
     "WAZI_SERVICE_WAIT_S=20"
     "WAZI_HEAL_RETRY_DELAY_S=1"
+    "WAZI_QUOTA_PAUSE_MAX_S=0"      # waiting for a window reset is off unless a case asks for it
     "FAKE_APP_ARGV0=$APP_ARGV0"
   )
   rt_set RIFT_HEAL_LOCK "$T/rift-heal.lock"      # never the machine-wide default
@@ -849,6 +854,52 @@ check "events: wall.hit for call 1, then a verified heal, then call 1 answered" 
 check "events: no transient retry (the wall is healed, not retried)" ev notype call.retry
 case_end
 
+# ---- case: the smoke heals a call again when the fresh exit is burned too ------------------------
+case_begin "smoke: a call that hits the wall again after its heal is healed again while each heal brings a new exit"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"
+rt_set WAZI_SMOKE_DIR "$T/smoke-again"
+rt_set WAZI_SMOKE_CALLS 3
+queue call wall+rotate wall+rotate ok ok ok
+queue probe ok ok
+run_rt wazi_quota_smoke.sh > "$T/smoke-again.log" 2>&1; rc=$?
+check_eq "smoke exits 0" 0 "$rc"
+check_grep "summary: two calls direct, one healed" "$T/smoke-again/summary.txt" '^calls_ok: 2/3$'
+check_grep "summary: one call healed (twice)" "$T/smoke-again/summary.txt" '^calls_healed_after_rotation: 1$'
+check_grep "summary: VERDICT PASS" "$T/smoke-again/summary.txt" '^VERDICT: PASS'
+check_grep "run log: the second heal is not a failure" "$T/smoke-again.log" 'call   1/3: healed \(fresh exit\)'
+check_not_grep "run log: no 'hit the wall again after its heal'" "$T/smoke-again.log" 'hit the wall again after its heal'
+check_eq "calls ran as planned (wall, wall, ok, ok, ok)" "wall+rotate wall+rotate ok ok ok" "$(calls_seen)"
+check "events: wall, heal, wall again, heal onto a fresh exit (announced), call ok" \
+  ev subseq wall.hit heal.verified wall.hit heal.verified call.fresh_exit call run.summary
+check "events: no call.failed" ev notype call.failed
+case_end
+
+# ---- case: the smoke's transient retry waits for a heal in progress -----------------------------
+case_begin "smoke: a transient retry waits for another runner's heal to finish instead of racing its bounce"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"
+rt_set WAZI_SMOKE_DIR "$T/smoke-idle"
+rt_set WAZI_SMOKE_CALLS 3
+( exec 9>"$T/rift-heal.lock"; flock 9; sleep 6 ) &      # another runner's heal, in progress for 6 s
+queue call tunnel ok ok ok
+run_rt wazi_quota_smoke.sh > "$T/smoke-idle.log" 2>&1; rc=$?
+check_eq "smoke exits 0" 0 "$rc"
+check_grep "summary: VERDICT PASS" "$T/smoke-idle/summary.txt" '^VERDICT: PASS'
+check "events: the retry reports how long it waited for the other heal (at least 1 s)" \
+  python3 -I -c '
+import json, sys
+ev = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+r = [e for e in ev if e["event"] == "call.retry"]
+sys.exit(0 if r and isinstance(r[0].get("heal_wait_s"), int) and r[0]["heal_wait_s"] >= 1 else 1)' "$EVENTS"
+check "events: the retried call went out only after the other heal released the lock (6 s or more after the failure)" \
+  python3 -I -c '
+import json, sys
+ev = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+calls = [e for e in ev if e["event"] == "call" and e.get("seq") == 1]
+sys.exit(0 if len(calls) == 2 and calls[1]["verdict"] == "ok" and calls[1]["ts"] - calls[0]["ts"] >= 6000 else 1)' "$EVENTS"
+case_end
+
 # ---- case F6: circuit breaker opens after 3 consecutive failures (smoke) ---------------------------
 case_begin "F6: three calls fail in a row -> run stops early with the circuit-breaker verdict"
 rt_fresh; mode_pattern
@@ -1092,6 +1143,79 @@ check "events: the second retry is attributed to the bounce that overlapped the 
 check "events: two retries in total" ev count call.retry 2
 check "events: this runner bounced nothing and started no heal" ev notype bounce.begin
 check "events: no heal.begin by this runner" ev notype heal.begin
+case_end
+
+# ---- case Q1: the window is spent on every exit; the provider says when it resets ------------------
+case_begin "agent task: no fresh exit and the provider says when the window resets -> the turn pauses, then continues (run_agent_task.sh)"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"
+rt_set TASK_PROMPT "Exercise the fake engine."
+rt_set TASK_TURNS 1
+rt_set TASK_HEAL_RETRIES 0            # one attempt as such
+rt_set TASK_ARTIFACT_DIR "$T/task-pause"
+rt_set WAZI_QUOTA_PAUSE_MAX_S 4       # the cap stands in for the hour: the pause lasts 4 s here
+ctl retry_after_ms 600000             # "the window resets in 10 minutes"
+queue turn wall wall ok               # never a new exit: every heal lands on the burned one
+queue probe ok ok
+run_rt run_agent_task.sh > "$T/task-pause.log" 2>&1; rc=$?
+check_eq "runner exits 0" 0 "$rc"
+check_grep "run log: the pause is announced with the provider's number" "$T/task-pause.log" 'resets in 10 minutes. Pausing 4s'
+check_grep "run log: the turn then passed" "$T/task-pause.log" 'turn 1/1: ok \([0-9]+s, attempt 1\)'
+check_grep "summary: the turn is ok" "$T/task-pause/summary.txt" '^task_turns_ok: 1/1$'
+check_grep "summary: nothing failed" "$T/task-pause/summary.txt" '^turns_failed: 0$'
+check_grep "summary: VERDICT PASS" "$T/task-pause/summary.txt" '^VERDICT: PASS'
+check_eq "turns ran as planned (wall, wall, ok)" "wall wall ok" "$(turns_seen)"
+check "events: two pauses, each resumed" ev subseq run.quota_pause run.quota_resume run.quota_pause run.quota_resume run.summary
+check "events: the pause carries the provider's number and its own length" ev has run.quota_pause "unit=turn" "seq=1" "retry_after_ms=600000" "pause_s=4"
+check "events: no call.failed" ev notype call.failed
+check "events: nothing was announced as a fresh exit" ev notype turn.fresh_exit
+case_end
+
+# ---- case Q2: without the provider's number there is no pause --------------------------------------
+case_begin "agent task: no fresh exit and no reset time from the provider -> no pause, the turn fails as before"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"
+rt_set TASK_PROMPT "Exercise the fake engine."
+rt_set TASK_TURNS 1
+rt_set TASK_HEAL_RETRIES 0
+rt_set TASK_ARTIFACT_DIR "$T/task-nopause"
+rt_set WAZI_QUOTA_PAUSE_MAX_S 4
+queue turn wall wall
+queue probe ok
+run_rt run_agent_task.sh > "$T/task-nopause.log" 2>&1; rc=$?
+check_eq "runner exits 1" 1 "$rc"
+check_grep "run log: the turn failed after its one attempt" "$T/task-nopause.log" 'turn 1/1: FAILED after 1 attempts'
+check "events: no pause" ev notype run.quota_pause
+case_end
+
+# ---- case S: the app's own search ended without a healthy exit -----------------------------------
+case_begin "heal: the app's own exit search ended without a healthy exit -> the wait stops at once and the pass bounces"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"; : > "$EVENTS"
+rt_set WAZI_BURNED_EXIT_IP "$(egress get ip)"      # the usual reason to wait: the exit is still the burned one
+queue probe ok
+# What the real app wrote on 2027-01-01 14:39 after trying every candidate:
+# the search is over, nothing healthy, and no rotation will come from it.
+cat > "$T/wazi-app.log" <<'APPLOG'
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.215.69',
+  verdict: 'rotate',
+  pass: 3
+}
+[egress] rotation finished {
+  healthy: false,
+  transport: 'WARP built-in (WireGuard)',
+  ip: '2a09:bac5:3983:2646::3d0:3d'
+}
+APPLOG
+run_rt start_wazi_app.sh heal > "$T/heal-stall.log" 2>&1; rc=$?
+check_eq "heal exits 0" 0 "$rc"
+check_grep "log: the app's search is named as the reason" "$T/heal-stall.log" "own exit search ended without a healthy exit"
+check "events: the wait began, stalled at once, and the pass bounced and verified" \
+  ev subseq rotation.wait.begin rotation.stalled bounce.begin probe heal.verified
+check "events: the stall names the reason" ev has rotation.stalled "reason=app_search_unhealthy"
+check "events: no rotation.timeout (nothing waited for the full wait)" ev notype rotation.timeout
 case_end
 
 # ---- case C1: two runners hit the wall at the same moment ---------------------------------------

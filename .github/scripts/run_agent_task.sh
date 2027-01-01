@@ -31,6 +31,12 @@ set -uo pipefail
 #                             The wall is the quota's doing, not the turn's.
 #   WAZI_RETRY_HEAL_WAIT_S   (300) longest a transient retry waits for a heal
 #                             in progress before it goes out
+#   TASK_QUOTA_PAUSES_PER_TURN  (2) how often a turn may wait for the free
+#                             window to reset. The window is about an hour per
+#                             exit; when no exit has quota left, the provider's
+#                             retryAfterMs says when one will. The pause is
+#                             free (the attempt is retried afterwards) and is
+#                             capped by WAZI_QUOTA_PAUSE_MAX_S (4200; 0 = off).
 #   TASK_ARTIFACT_DIR    where logs/summaries land (default /tmp/wazi-task)
 #   TASK_CONTEXT_TAIL_CHARS  chars of previous turn output carried forward
 #                             (default 1500; 0 disables carry)
@@ -64,6 +70,7 @@ WAZI_MAX_CONSECUTIVE_FAILURES="$(rift_int "${WAZI_MAX_CONSECUTIVE_FAILURES:-}" 3
 WAZI_BOUNCE_ROTATION_WAIT_S="$(rift_int "${WAZI_BOUNCE_ROTATION_WAIT_S:-}" 240)"
 TASK_HEAL_TIME_BUDGET_S="$(rift_int "${TASK_HEAL_TIME_BUDGET_S:-}" 900)"
 WAZI_RETRY_HEAL_WAIT_S="$(rift_int "${WAZI_RETRY_HEAL_WAIT_S:-}" 300)"
+TASK_QUOTA_PAUSES_PER_TURN="$(rift_int "${TASK_QUOTA_PAUSES_PER_TURN:-}" 2)"
 
 log() { echo "[agent-task] $*"; }
 # The heal's probe asks this workload's model (see start_wazi_app.sh).
@@ -185,7 +192,7 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
   model_in_use="$TASK_MODEL"
   attempt=1
   max_attempts=$(( TASK_HEAL_RETRIES + 1 ))
-  turn_ok=0 retried=0 last_verdict=other heal_time=0 runs=0 collateral_retried=0
+  turn_ok=0 retried=0 last_verdict=other heal_time=0 runs=0 collateral_retried=0 pauses=0 fresh_exit=0
 
   while [ "$attempt" -le "$max_attempts" ]; do
     turn_start="$(date +%s)"; attempt_start_ms="$(date +%s%3N)"
@@ -238,6 +245,7 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
         "$turn" "$TASK_TURNS"
       [ -z "$FIRST_HEAL_AT" ] && FIRST_HEAL_AT="turn ${turn}"
       heal_t0="$(date +%s)"
+      fresh_exit=0
       if WAZI_BURNED_EXIT_IP="$ip_before" factory_wazi_app_heal; then
         HEALED=$((HEALED+1))
         heal_time=$((heal_time + $(date +%s) - heal_t0))
@@ -247,9 +255,32 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
         # use up one of TASK_HEAL_RETRIES while the turn's heal budget lasts.
         # (Live, eight workers on one exit: a turn lost all four attempts
         # while every heal verified.)
-        if [ "$(egress_exit_ip)" != "$ip_before" ] && [ "$TASK_HEAL_TIME_BUDGET_S" -gt 0 ] && [ "$heal_time" -lt "$TASK_HEAL_TIME_BUDGET_S" ]; then
-          max_attempts=$((max_attempts + 1))
-          emit_event turn.fresh_exit "pid:=$$" "seq:=$turn" "attempt:=$attempt" "exit_ip=$(egress_exit_ip)"             "heal_s:=$heal_time" "budget_s:=$TASK_HEAL_TIME_BUDGET_S"
+        if [ "$(egress_exit_ip)" != "$ip_before" ]; then
+          fresh_exit=1
+          if [ "$TASK_HEAL_TIME_BUDGET_S" -gt 0 ] && [ "$heal_time" -lt "$TASK_HEAL_TIME_BUDGET_S" ]; then
+            max_attempts=$((max_attempts + 1))
+            emit_event turn.fresh_exit "pid:=$$" "seq:=$turn" "attempt:=$attempt" "exit_ip=$(egress_exit_ip)" \
+              "heal_s:=$heal_time" "budget_s:=$TASK_HEAL_TIME_BUDGET_S"
+          fi
+        fi
+      else
+        heal_time=$((heal_time + $(date +%s) - heal_t0))
+      fi
+      # No exit with quota left (the heal failed, or landed on the one just
+      # burned) and the provider said when the window resets: wait for that
+      # instead of bouncing in circles. The pause is free and bounded per turn.
+      if [ "$fresh_exit" -eq 0 ] && [ "$pauses" -lt "$TASK_QUOTA_PAUSES_PER_TURN" ]; then
+        pause_s="$(rift_quota_pause_s "$turn_event_log" "$event_offset")"
+        if [ -n "$pause_s" ]; then
+          pauses=$((pauses + 1))
+          retry_after_ms="$(rift_retry_after_ms "$turn_event_log" "$event_offset")"
+          emit_event run.quota_pause "pid:=$$" "unit=turn" "seq:=$turn" "attempt:=$attempt" \
+            "retry_after_ms:=$retry_after_ms" "pause_s:=$pause_s"
+          printf '[agent-task] turn %d/%d: no exit has free quota left; the provider says the window resets in %d minutes. Pausing %ds (pause %d of %d), then retrying.\n' \
+            "$turn" "$TASK_TURNS" "$(( retry_after_ms / 60000 ))" "$pause_s" "$pauses" "$TASK_QUOTA_PAUSES_PER_TURN"
+          sleep "$pause_s"
+          emit_event run.quota_resume "pid:=$$" "unit=turn" "seq:=$turn" "paused_s:=$pause_s"
+          continue
         fi
       fi
     else

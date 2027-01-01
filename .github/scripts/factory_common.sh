@@ -179,6 +179,80 @@ rift_bounce_overlapped() {
   [ -n "$last" ] && [ "$last" -ge "$since" ] && [ "$last" -gt $(( own + 1000 )) ]
 }
 
+# rift_retry_after_ms <engine events file> [byte_offset] -> the largest
+#   retryAfterMs among the free-limit errors recorded from <offset> on, or
+#   nothing. The engine's error event for the wall carries it: how long until
+#   the free window of the exit in use resets (measured live: 61-74 minutes).
+rift_retry_after_ms() {
+  python3 -I - "$1" "${2:-0}" <<'PY' 2>/dev/null
+import json
+import sys
+
+best = None
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        handle.seek(int(sys.argv[2]))
+        for line in handle:
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            error = event.get("error") if isinstance(event, dict) else None
+            if isinstance(error, dict) and error.get("type") == "provider.free-limit" \
+                    and isinstance(error.get("retryAfterMs"), int):
+                best = error["retryAfterMs"] if best is None else max(best, error["retryAfterMs"])
+except (OSError, ValueError):
+    pass
+if best is not None:
+    print(best)
+PY
+}
+
+# rift_quota_pause_s <engine events file> [byte_offset] -> seconds to wait for
+#   the free window to reset, or nothing when waiting is not the answer.
+#   The free tier is a window of about an hour per exit. Once every exit the
+#   app can reach is spent, bouncing only costs gateway downtime; the window
+#   has to reset. The provider says when (retryAfterMs); a pause is taken only
+#   when that is at least WAZI_QUOTA_PAUSE_MIN_MS (600000) away, lasts until
+#   then less WAZI_QUOTA_PAUSE_MARGIN_S (60), and is capped at
+#   WAZI_QUOTA_PAUSE_MAX_S (4200; 0 disables pausing).
+rift_quota_pause_s() {
+  local after pause_s
+  [ "${WAZI_QUOTA_PAUSE_MAX_S:-4200}" -gt 0 ] 2>/dev/null || return 1
+  after="$(rift_retry_after_ms "$1" "${2:-0}")"
+  [ -n "$after" ] || return 1
+  [ "$after" -ge "${WAZI_QUOTA_PAUSE_MIN_MS:-600000}" ] 2>/dev/null || return 1
+  pause_s=$(( after / 1000 - ${WAZI_QUOTA_PAUSE_MARGIN_S:-60} ))
+  [ "$pause_s" -gt 0 ] 2>/dev/null || return 1
+  [ "$pause_s" -le "${WAZI_QUOTA_PAUSE_MAX_S:-4200}" ] || pause_s="${WAZI_QUOTA_PAUSE_MAX_S:-4200}"
+  echo "$pause_s"
+}
+
+# rift_app_search_unhealthy -> exit 0 when the app's last exit search ended
+#   without a healthy exit. The app writes its searches to WAZI_APP_LOG:
+#   candidate exits with a verdict each, then "rotation finished" with
+#   healthy: true or false. After healthy: false no rotation comes from the
+#   app until it is asked again, so waiting for one is pointless; a bounce
+#   (a restart) runs the search again.
+rift_app_search_unhealthy() {
+  python3 -I - "${WAZI_APP_LOG:-/tmp/wazi-app.log}" <<'PY' 2>/dev/null
+import sys
+
+try:
+    with open(sys.argv[1], encoding="utf-8", errors="replace") as handle:
+        handle.seek(0, 2)
+        size = handle.tell()
+        handle.seek(max(0, size - 8192))
+        tail = handle.read()
+except OSError:
+    sys.exit(1)
+marks = ["[egress] rotation finished", "[egress] candidate", "[egress] usage limit detected"]
+last = max(tail.rfind(m) for m in marks)
+block = tail[last:]
+sys.exit(0 if block.startswith("[egress] rotation finished") and "healthy: false" in block else 1)
+PY
+}
+
 rift_int() {
   case "$1" in
     ''|*[!0-9]*) printf '%s\n' "$2" ;;

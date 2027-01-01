@@ -100,6 +100,43 @@ def main() -> int:
     print(f"calls that failed for a non-quota reason near a heal: {len(collateral)}")
     for e in collateral[:12]:
         print(f"  at {fmt_s(e['ts'] - t0)}: unit={e.get('unit', 'call')} seq={e.get('seq')} attempt={e.get('attempt')} rc={e.get('rc')} seconds={e.get('seconds')}")
+    # Per worker (pid on the runner's events): turns that ended ok / failed,
+    # free retries, fresh exits, and the walls it hit.
+    by_pid: dict[int, dict] = {}
+    for e in events:
+        pid = e.get("pid")
+        if not isinstance(pid, int):
+            continue
+        if e["event"] == "run.begin":
+            by_pid.setdefault(pid, {"ok": 0, "failed": 0, "walls": 0, "retries": 0, "collateral": 0, "fresh": 0, "stopped": None, "summary": None})
+        w = by_pid.get(pid)
+        if w is None:
+            continue
+        name = e["event"]
+        if name == "call" and e.get("verdict") == "ok" and e.get("unit") == "turn":
+            w["ok"] += 1
+        elif name == "call.failed":
+            w["failed"] += 1
+        elif name == "wall.hit":
+            w["walls"] += 1
+        elif name == "call.retry":
+            w["retries"] += 1
+            w["collateral"] += 1 if e.get("collateral") is True else 0
+        elif name == "turn.fresh_exit":
+            w["fresh"] += 1
+        elif name == "run.stopped":
+            w["stopped"] = e.get("reason")
+        elif name == "run.summary":
+            w["summary"] = e
+    lost = sum(w["failed"] for w in by_pid.values())
+    fresh = sum(w["fresh"] for w in by_pid.values())
+    coll = sum(w["collateral"] for w in by_pid.values())
+    print(f"workers seen: {len(by_pid)}  turns ok: {sum(w['ok'] for w in by_pid.values())}  turns lost: {lost}  "
+          f"free retries after a fresh exit: {fresh}  retries after another runner's bounce: {coll}")
+    for pid, w in sorted(by_pid.items(), key=lambda kv: events.index(next(e for e in events if e.get('pid') == kv[0] and e['event'] == 'run.begin'))):
+        state = "stopped (" + str(w["stopped"]) + ")" if w["stopped"] else ("finished" if w["summary"] else "running")
+        print(f"  pid {pid}: turns ok={w['ok']} lost={w['failed']} walls={w['walls']} retries={w['retries']} "
+              f"(collateral {w['collateral']}) fresh exits={w['fresh']}  {state}")
     stops = [e for e in events if e["event"] == "run.stopped"]
     for e in stops:
         print(f"RUN STOPPED at {fmt_s(e['ts'] - t0)}: {e.get('reason')} at call {e.get('at_call')} consecutive_fails={e.get('consecutive_fails')}")

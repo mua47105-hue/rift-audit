@@ -76,10 +76,14 @@ SCHEMA: dict[str, dict[str, str]] = {
     "heal.coalesced_probe_failed": {"verdict": "str"},
     "heal.coalesced_declined": {"exit_ip": "str", "burned_ip": "str"},
     "turn.fresh_exit": {"seq": "int", "attempt": "int", "exit_ip": "str", "heal_s": "int", "budget_s": "int"},
+    "call.fresh_exit": {"seq": "int", "attempt": "int", "exit_ip": "str", "heal_s": "int", "budget_s": "int"},
     "rotation.wait.begin": {"baseline_count": "int", "wait_s": "int"},
     "rotation.already_done": {"baseline_count": "int", "burned_ip": "str", "exit_ip": "str"},
     "rotation.detected": {"source": "str", "seq": "int", "attempt": "int", "count_before": "int",
                           "count_after": "int", "exit_ip": "str", "transport": "str"},
+    "rotation.stalled": {"waited_s": "int", "reason": "str", "exit_ip": "str"},
+    "run.quota_pause": {"unit": "str", "seq": "int", "attempt": "int", "retry_after_ms": "int", "pause_s": "int"},
+    "run.quota_resume": {"unit": "str", "seq": "int", "paused_s": "int"},
 }
 # Optional fields: present only on some occurrences.
 OPTIONAL: dict[str, dict[str, str]] = {
@@ -92,15 +96,15 @@ OPTIONAL: dict[str, dict[str, str]] = {
     "heal.coalesced": {"pid": "int"}, "heal.coalesced_probe_failed": {"pid": "int"},
     "heal.verified": {"pid": "int", "coalesced": "bool"},
     "heal.failed": {"pid": "int", "passes": "int"},
-    "run.begin": {"max_consecutive_failures": "int"},
     "heal.coalesced_declined": {"pid": "int"},
     "call": {"unit": "str", "pid": "int"}, "call.retry": {"unit": "str", "pid": "int", "heal_wait_s": "int", "collateral": "bool"},
     "call.failed": {"unit": "str", "pid": "int", "attempts": "int"},
     "wall.hit": {"unit": "str", "pid": "int"},
-    "run.begin": {"unit": "str", "pid": "int"},
+    "run.begin": {"unit": "str", "pid": "int", "max_consecutive_failures": "int"},
     "run.stopped": {"unit": "str", "pid": "int", "consecutive_fails": "int"},
+    "run.quota_pause": {"pid": "int"}, "run.quota_resume": {"pid": "int"},
     "run.summary": {"unit": "str", "pid": "int", "transient_retries": "int"},
-    "turn.fresh_exit": {"pid": "int"},
+    "turn.fresh_exit": {"pid": "int"}, "call.fresh_exit": {"pid": "int"},
 }
 CREDENTIAL_RE = re.compile(r"://[^\s/@:]+:[^\s/@]+@|ghp_[A-Za-z0-9]{20,}|github_pat_|-----BEGIN")
 HEAL_ENDS = ("heal.verified", "heal.failed")

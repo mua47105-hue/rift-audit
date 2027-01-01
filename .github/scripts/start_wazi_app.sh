@@ -271,6 +271,11 @@ wait_for_new_rotation() {
         "exit_ip=$(printf '%s' "$fields" | cut -d'|' -f3)" "transport=$(printf '%s' "$fields" | cut -d'|' -f4)"
       return 0
     fi
+    if rift_app_search_unhealthy; then
+      log "the app's own exit search ended without a healthy exit: no rotation is coming from it. Bouncing instead (a restart runs the search again)."
+      emit_event rotation.stalled "waited_s=$waited" "reason=app_search_unhealthy" "exit_ip=$(egress_exit_ip)"
+      return 1
+    fi
     if [ "$waited" -ge "$next_progress" ]; then
       log "still waiting for a new egress rotation: ${waited}s/${WAZI_ROTATION_WAIT_S}s, rotations=${current}, active $(egress_active_desc "$fields")."
       next_progress=$(((waited / 30 + 1) * 30))
