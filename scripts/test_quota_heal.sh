@@ -1189,6 +1189,7 @@ rt_set TASK_TURNS 1
 rt_set TASK_HEAL_RETRIES 0
 rt_set TASK_ARTIFACT_DIR "$T/task-nopause"
 rt_set WAZI_QUOTA_PAUSE_MAX_S 4
+ctl retry_after_ms ""                  # the provider said nothing this time
 queue turn wall wall
 queue probe ok
 run_rt run_agent_task.sh > "$T/task-nopause.log" 2>&1; rc=$?
@@ -1228,39 +1229,37 @@ check "events: no rotation.timeout (nothing waited for the full wait)" ev notype
 case_end
 
 # ---- case AC: at most N turns use the engine at once ---------------------------------------------
-case_begin "agent task: RIFT_MAX_ACTIVE_TURNS=1 -> a second runner's turn waits for the first one's turn to end (run_agent_task.sh)"
+case_begin "agent task: RIFT_MAX_ACTIVE_TURNS=1 -> a second runner's turn waits for the first one's turn to end, and a freed slot goes to a waiting runner (run_agent_task.sh)"
 rt_fresh; mode_pattern
 : > "$T/opencode.log"
 rt_set TASK_PROMPT "Exercise the fake engine."
-rt_set TASK_TURNS 1
+rt_set TASK_TURNS 2
 rt_set TASK_ARTIFACT_DIR "$T/task-slots"
 rt_set RIFT_MAX_ACTIVE_TURNS 1
-rt_set FAKE_SLOW_S 4
-queue turn slow ok
+rt_set FAKE_SLOW_S 2
+queue turn slow slow slow slow
 run_rt run_agent_task.sh > "$T/task-slots-a.log" 2>&1 &
 A=$!
-sleep 0.5      # A has its slot and its turn is in flight
+sleep 0.5      # A has its slot and its first turn is in flight
 run_rt run_agent_task.sh > "$T/task-slots-b.log" 2>&1 &
 B=$!
 wait $A; rc_a=$?
 wait $B; rc_b=$?
 check_eq "both runners exit 0" "0 0" "$rc_a $rc_b"
-check "events: two slots taken, one of them after a wait of at least 3 s" \
+check "events: four slots taken, all slot 1, the second one after a wait of at least 1 s" \
   python3 -I -c '
 import json, sys
 ev = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
 taken = [e for e in ev if e["event"] == "turn.slot_taken"]
-waits = sorted(e["waited_s"] for e in taken)
-sys.exit(0 if len(taken) == 2 and waits[0] <= 1 and waits[1] >= 3 and taken[0]["slot"] == taken[1]["slot"] else 1)' "$EVENTS"
-check "events: the second runner got its slot only after the first turn ended (3 s or more after its own start)" \
+sys.exit(0 if len(taken) == 4 and all(e["slot"] == 1 for e in taken) and taken[0]["waited_s"] <= 1 and taken[1]["waited_s"] >= 1 else 1)' "$EVENTS"
+check "events: the slot alternates between the runners (a freed slot goes to the runner that was waiting, not back to the one that released it)" \
   python3 -I -c '
 import json, sys
 ev = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
-begins = {e["pid"]: e["ts"] for e in ev if e["event"] == "run.begin"}
-waits = sorted(e["ts"] - begins[e["pid"]] for e in ev if e["event"] == "turn.slot_taken")
-sys.exit(0 if len(waits) == 2 and waits[0] <= 1000 and waits[1] >= 3000 else 1)' "$EVENTS"
+pids = [e["pid"] for e in ev if e["event"] == "turn.slot_taken"]
+sys.exit(0 if pids[0] != pids[1] and pids[1] != pids[2] and pids[2] != pids[3] else 1)' "$EVENTS"
 check_grep "run log B: the wait is reported" "$T/task-slots-b.log" 'waited [0-9]+s for a free turn slot \(1 of 1\)'
-check_eq "turns ran as planned" "slow ok" "$(turns_seen)"
+check_eq "turns ran as planned" "slow slow slow slow" "$(turns_seen)"
 case_end
 
 # ---- case CF: a heal that failed elsewhere is not repeated by those who waited -------------------

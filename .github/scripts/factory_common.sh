@@ -178,11 +178,15 @@ rift_turn_slot_acquire() {
   RIFT_TURN_SLOT=0 RIFT_TURN_SLOT_WAITED=0
   local n="${RIFT_MAX_ACTIVE_TURNS:-0}" i dir="${RIFT_TURN_SLOTS_DIR:-/tmp/rift-turn-slots}" waited=0
   [ "$n" -gt 0 ] 2>/dev/null || return 0
+  # A runner that just released a slot waits one poll interval before asking
+  # again, so a runner that is already waiting can win the freed slot (seen
+  # live: the same three of eight workers won every slot for minutes).
+  [ "${RIFT_TURN_SLOT_HELD:-0}" -eq 1 ] && sleep 2
   mkdir -p "$dir" 2>/dev/null || return 0
   while :; do
     for i in $(seq 1 "$n"); do
       exec 8>"$dir/slot.$i" 2>/dev/null || continue
-      if flock -n 8 2>/dev/null; then RIFT_TURN_SLOT=$i RIFT_TURN_SLOT_WAITED=$waited; return 0; fi
+      if flock -n 8 2>/dev/null; then RIFT_TURN_SLOT=$i RIFT_TURN_SLOT_WAITED=$waited RIFT_TURN_SLOT_HELD=1; return 0; fi
       exec 8>&-
     done
     [ "$(( waited % 60 ))" -eq 0 ] && printf '[rift] another turn is using the engine; waiting for a free turn slot (%d/%d busy, %ds so far).\n' "$n" "$n" "$waited" >&2
