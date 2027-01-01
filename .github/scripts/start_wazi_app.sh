@@ -154,7 +154,7 @@ rift_gateway_check() {
     "${RIFT_GATEWAY_PROBE_URL:-https://www.cloudflare.com/cdn-cgi/trace}" 2>/dev/null)"
   [ "$RIFT_GATEWAY_CODE" = "200" ] || RIFT_GATEWAY_STATUS="unhealthy"
   # ...and the engine's own host through the same proxy. Any answer at all
-  # (2xx, 3xx) means the tunnel opened; 000 means it was refused.
+  # (any code at all) means the tunnel opened; 000 means it was refused.
   if [ "$RIFT_GATEWAY_STATUS" = ok ]; then
     read -ra urls <<<"$(rift_engine_host_urls)"
     for url in "${urls[@]}"; do

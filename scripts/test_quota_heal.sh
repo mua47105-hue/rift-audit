@@ -403,6 +403,11 @@ case "$sub" in
         echo '{"type":"text","text":"moderation policy: see the table below"}'
         echo '{"type":"error","error":"provider.free-limit: FreeUsageLimitError"}'
         exit 1 ;;
+      walltrail)        # the wall, then one more error event ("Failed to drain Session")
+        echo '{"type":"error","error":"provider.free-limit: FreeUsageLimitError"}'
+        echo '{"type":"error","error":{"type":"unknown","message":"Failed to drain Session"}}'
+        echo "Free usage limit reached" >&2
+        exit 1 ;;
       tooltunnel)       # a tool's output names a content-filter word; then a transport error
         echo '{"type":"tool_use","name":"read","input":{"path":"src/moderation/policy.md"}}'
         echo '{"type":"error","error":{"type":"unknown","message":"Transport: ECONNRESET: The socket connection was closed unexpectedly."}}'
@@ -1767,8 +1772,11 @@ rt_set WAZI_QUOTA_PAUSE_MAX_S 4
 rt_set WAZI_HEAL_PASSES 1
 ctl retry_after_ms 600000
 queue probe ok
+rt_set RIFT_GATEWAY_PROBE 1
+ctl gateway_code 200
 run_rt start_wazi_app.sh start > "$T/d4-start.log" 2>&1    # the app is up, as it is after any earlier case
 : > "$T/opencode.log"
+ctl gateway_code 000               # ...and now the gateway refuses every tunnel (live, run 4: eight minutes)
 cat > "$T/wazi-app.log" <<'APPLOG'
 [egress] rotation finished {
   healthy: false,
@@ -1786,7 +1794,64 @@ check_grep "run log: the pause is announced" "$T/task-pause-dead.log" 'Pausing 4
 check_grep "summary: the turn is ok" "$T/task-pause-dead/summary.txt" '^task_turns_ok: 1/1$'
 check_eq "turns ran as planned (wall, ok)" "wall ok" "$(turns_seen)"
 ctl retry_after_ms ""
+ctl gateway_code 200
 : > "$T/wazi-app.log"
+case_end
+
+# ---- case D5: the app found an exit and the tunnel is open -> no pause, the turn retries ----------------
+case_begin "agent task: a heal that failed for another reason while the engine's host answers -> no pause, the turn retries (run_agent_task.sh)"
+rt_fresh; mode_pattern
+queue probe ok
+rt_set RIFT_GATEWAY_PROBE 1
+ctl gateway_code 200
+run_rt start_wazi_app.sh start > "$T/d5-start.log" 2>&1
+: > "$T/opencode.log"; : > "$EVENTS"
+rt_set TASK_PROMPT "Exercise the fake engine."
+rt_set TASK_TURNS 1
+rt_set TASK_HEAL_RETRIES 1
+rt_set TASK_ARTIFACT_DIR "$T/task-pause-open"
+rt_set WAZI_QUOTA_PAUSE_MAX_S 4
+rt_set WAZI_HEAL_PASSES 1
+rt_set WAZI_RESUME_WAIT_S 10      # one poll of the wait after the pause (the tunnel stays refused here)
+ctl retry_after_ms 600000
+cat > "$T/wazi-app.log" <<'APPLOG'
+[egress] rotation finished {
+  healthy: false,
+  transport: 'WARP built-in (WireGuard)',
+  ip: '198.51.100.5'
+}
+APPLOG
+queue turn wall ok ok                # the wall; the heal's probe fails; the retry answers
+queue probe fail
+( until grep -q '"bounce.done"' "$EVENTS" 2>/dev/null; do sleep 0.5; done
+  printf '[egress] rotation finished {\n  healthy: true\n}\n' > "$T/wazi-app.log" ) &   # the relaunched app's search finds an exit
+run_rt run_agent_task.sh > "$T/task-pause-open.log" 2>&1; rc=$?
+wait
+check_eq "runner exits 0" 0 "$rc"
+check "events: the heal failed for a non-quota reason" ev has heal.failed "verdict=other"
+check "events: no pause (the tunnel is open and the app found an exit)" ev notype run.quota_pause
+check_eq "turns ran as planned (wall, ok)" "wall ok" "$(turns_seen)"
+ctl retry_after_ms ""
+: > "$T/wazi-app.log"
+case_end
+
+# ---- case: the wall followed by one more engine error is still the wall -----------------------------
+case_begin "agent task: a wall followed by one more error event is still the wall (run_agent_task.sh)"
+rt_fresh; mode_pattern
+queue probe ok
+run_rt start_wazi_app.sh start > "$T/wt-start.log" 2>&1
+: > "$T/opencode.log"
+rt_set TASK_PROMPT "Exercise the fake engine."
+rt_set TASK_TURNS 1
+rt_set TASK_HEAL_RETRIES 1
+rt_set TASK_ARTIFACT_DIR "$T/task-walltrail"
+queue turn walltrail ok
+queue probe ok
+run_rt run_agent_task.sh > "$T/task-walltrail.log" 2>&1; rc=$?
+check_eq "runner exits 0 (healed, then answered)" 0 "$rc"
+check_grep "run log: the wall was seen" "$T/task-walltrail.log" 'free-tier window hit'
+check "events: wall.hit, then a heal" ev subseq wall.hit heal.begin heal.verified
+check_eq "turns ran as planned (walltrail, ok)" "walltrail ok" "$(turns_seen)"
 case_end
 
 # ---- case: a tool's output naming a content-filter word does not turn the wall into a refusal --
@@ -1856,7 +1921,7 @@ rt_set RIFT_MAX_ACTIVE_TURNS 1
 rt_set TASK_PROMPT "Exercise the fake engine."
 rt_set TASK_TURNS 1
 rt_set TASK_HEAL_RETRIES 0
-queue turn slow ok                       # runner A sits in a slow call; runner B answers
+queue turn slow ok                       # runner A sits in a 30 s call; runner B answers
 ( env ${RT_ENV[@]+"${RT_ENV[@]}"} FAKE_SLOW_S=30 TASK_ARTIFACT_DIR="$T/task-killed" \
     bash .github/scripts/run_agent_task.sh > "$T/task-killed.log" 2>&1; echo $? > "$T/task-killed.rc" ) & JOB=$!
 # ONLY this case's own runner is killed: the child of the subshell this case
@@ -1873,7 +1938,7 @@ run_rt run_agent_task.sh > "$T/task-after-kill.log" 2>&1; rc=$?
 check_eq "runner B exits 0" 0 "$rc"
 check_grep "runner B: took the freed slot without waiting" "$T/task-after-kill.log" 'turn 1/1: ok \([0-9]+s, attempt 1\)'
 check "events: runner B's slot was taken with no wait" ev has turn.slot_taken "waited_s=0"
-check_lt "runner B did not wait for the killed runner's call (ms)" "$(( $(now_ms) - t0 ))" 60000
+check_lt "runner B did not wait for the killed runner's 30 s call (ms)" "$(( $(now_ms) - t0 ))" 20000
 wait
 case_end
 

@@ -222,7 +222,10 @@ rift_turn_slot_acquire() {
     if ( exec 8>"$dir/slot.$i" ) 2>/dev/null; then usable=1; break; fi
   done
   if [ "$usable" -eq 0 ]; then
-    printf '[rift] cannot open a turn slot in %s; running without the turn limit\n' "$dir" >&2
+    if [ "${RIFT_TURN_SLOT_WARNED:-0}" -ne 1 ]; then
+      printf '[rift] cannot open a turn slot in %s; running without the turn limit\n' "$dir" >&2
+      RIFT_TURN_SLOT_WARNED=1
+    fi
     return 0
   fi
   while :; do
@@ -235,7 +238,7 @@ rift_turn_slot_acquire() {
     sleep 2; waited=$((waited + 2))
   done
 }
-rift_turn_slot_release() { exec 8>&- 2>/dev/null; RIFT_TURN_SLOT=0; }
+rift_turn_slot_release() { { exec 8>&-; } 2>/dev/null; RIFT_TURN_SLOT=0; }   # the redirect is scoped: `exec` alone would silence the runner's stderr for good
 
 # rift_no_quota_since <ms> -> exit 0 when the events say that no exit has
 #   free quota, as far as a heal that began at <ms> could learn it: since then
@@ -255,11 +258,11 @@ rift_no_quota_since() {
 import json
 import sys
 
-newest, verdict, stalled = 0, None, False
+newest, verdict, stalled, stalled_ts, bounced_ts = 0, None, False, 0, 0
 try:
     with open(sys.argv[1], encoding="utf-8", errors="replace") as handle:
         for line in handle:
-            if '"heal.failed"' not in line and '"heal.not_repeated"' not in line and '"rotation.stalled"' not in line:
+            if '"heal.failed"' not in line and '"heal.not_repeated"' not in line and '"rotation.stalled"' not in line and '"bounce.done"' not in line:
                 continue
             try:
                 event = json.loads(line)
@@ -268,7 +271,10 @@ try:
             if not isinstance(event, dict) or not isinstance(event.get("ts"), int) or event["ts"] < int(sys.argv[2]):
                 continue
             if event.get("event") == "rotation.stalled":
-                stalled = stalled or event.get("reason") == "app_search_unhealthy"
+                if event.get("reason") == "app_search_unhealthy":
+                    stalled, stalled_ts = True, max(stalled_ts, event["ts"])
+            elif event.get("event") == "bounce.done":
+                bounced_ts = max(bounced_ts, event["ts"])   # a bounce relaunches the app: its search starts over
             elif event["ts"] >= newest:
                 newest, verdict = event["ts"], str(event.get("verdict", ""))
 except (OSError, ValueError):
@@ -276,7 +282,7 @@ except (OSError, ValueError):
 if verdict == "wall":
     print("wall")
 elif verdict:
-    print("failed" + ("+stalled" if stalled else ""))
+    print("failed" + ("+stalled" if stalled and stalled_ts > bounced_ts else ""))
 EOF_PY
   )"
   [ -n "$learned" ] || return 1
@@ -427,6 +433,7 @@ rift_wait_app_search() {
   [ "$max" -gt 0 ] 2>/dev/null || { echo 0; return 0; }
   while rift_app_search_unhealthy; do
     [ "$waited" -lt "$max" ] || break
+    [ "$(rift_engine_host_state)" = reachable ] && break   # the engine can get through: no need to wait for the app's word
     sleep 10; waited=$((waited + 10))
   done
   echo "$waited"

@@ -30,6 +30,8 @@ set -uo pipefail
 #                             died because another runner bounced the engine.
 #                             The wall is the quota's doing, not the turn's.
 #   WAZI_RETRY_HEAL_WAIT_S   (300) longest a transient retry waits for a heal
+#   WAZI_RESUME_WAIT_S       (390) after a pause for the usage window, longest the
+#                             turn waits for the app's own exit search to find quota
 #                             in progress before it goes out
 #   RIFT_MAX_ACTIVE_TURNS   (3) how many turns may use the engine at the same
 #                             time, per machine (RIFT_TURN_SLOTS_DIR); 0 = no
@@ -141,16 +143,18 @@ PY
 # $1 = byte offset in the event log before the attempt, $2 = same for stderr.
 # Prints free_limit | filtered | other (the attempt's own output only).
 turn_classify_attempt() {
-  local event_offset="$1" error_offset="$2" scratch="$TASK_ARTIFACT_DIR/.classify.$$" last_error
-  # The engine's last error event of the attempt decides when there is one: a
+  local event_offset="$1" error_offset="$2" scratch="$TASK_ARTIFACT_DIR/.classify.$$" errors line last="" saw_wall=0
+  # The engine's own error events of the attempt decide, and only they: a
   # tool's output (a path such as src/moderation/, or a quoted pattern table)
-  # must not turn a free-limit error into a final "content-filter refusal".
-  # Without a deciding error the whole attempt is classified as before.
-  last_error="$(python3 -I - "$turn_event_log" "$event_offset" <<'PY' 2>/dev/null
+  # must not turn a free-limit error into a final "content-filter refusal",
+  # and a transport error after such output is not a refusal either. The wall
+  # counts wherever it appears among them: the engine can write one more
+  # error after it ("Failed to drain Session"). Without any error event the
+  # whole attempt is classified as before.
+  errors="$(python3 -I - "$turn_event_log" "$event_offset" <<'PY' 2>/dev/null
 import json
 import sys
 
-last = None
 try:
     with open(sys.argv[1], encoding="utf-8", errors="replace") as handle:
         handle.seek(int(sys.argv[2]))
@@ -161,22 +165,19 @@ try:
                 continue
             if isinstance(event, dict) and event.get("type") == "error":
                 error = event.get("error")
-                last = error if isinstance(error, str) else json.dumps(error)
+                print(json.dumps(error if isinstance(error, str) else error or ""))
 except (OSError, ValueError):
     pass
-if last is not None:
-    print(last)
 PY
 )"
-  if [ -n "$last_error" ]; then
-    # The engine said its last word: it decides, also when it is neither the
-    # wall nor a refusal (a transport error after a tool read a file called
-    # "moderation" is a transient failure, not a final refusal).
-    case "$(printf '%s' "$last_error" | rift_classify_text -)" in
-      filtered) echo filtered ;;
-      wall) echo free_limit ;;
-      *) echo other ;;
-    esac
+  if [ -n "$errors" ]; then
+    while IFS= read -r line; do
+      [ "$(printf '%s' "$line" | rift_classify_text -)" = wall ] && saw_wall=1
+      last="$line"
+    done <<<"$errors"
+    if [ "$saw_wall" -eq 1 ]; then echo free_limit; return 0; fi
+    [ "$(printf '%s' "$last" | rift_classify_text -)" = filtered ] && { echo filtered; return 0; }
+    echo other
     return 0
   fi
   {
