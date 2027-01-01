@@ -1777,6 +1777,7 @@ ctl gateway_code 200
 run_rt start_wazi_app.sh start > "$T/d4-start.log" 2>&1    # the app is up, as it is after any earlier case
 : > "$T/opencode.log"
 ctl gateway_code 000               # ...and now the gateway refuses every tunnel (live, run 4: eight minutes)
+ctl engine_code 000                # the engine's own host included
 cat > "$T/wazi-app.log" <<'APPLOG'
 [egress] rotation finished {
   healthy: false,
@@ -1795,6 +1796,7 @@ check_grep "summary: the turn is ok" "$T/task-pause-dead/summary.txt" '^task_tur
 check_eq "turns ran as planned (wall, ok)" "wall ok" "$(turns_seen)"
 ctl retry_after_ms ""
 ctl gateway_code 200
+ctl engine_code 200
 : > "$T/wazi-app.log"
 case_end
 

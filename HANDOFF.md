@@ -71,7 +71,7 @@ The merge kept **your conventions** and put the audit's logic behind them:
   - A transient retry waits for a heal in progress first (`call.retry.heal_wait_s`). An attempt that died under another runner's bounce is retried once per turn instead of bounced (`collateral=true`).
   - **Turn slots:** at most `RIFT_MAX_ACTIVE_TURNS` (3) turns use the engine at once, per machine. A runner killed while it holds a slot frees it at once; a slot file that cannot be opened is reported once and the limit is dropped.
   - **A turn's verdict comes from the engine's last error event** of that attempt. A tool's output that happens to contain a word like "moderation" no longer turns a real wall into a final "content-filter refusal". An attempt that ends with tool calls but no final text counts as work done.
-  - **A pause needs evidence from the turn's own heal.** A `heal.failed` from an earlier run or an earlier window in the shared events file does not put a turn to sleep. The heal's failure counts when its probes said the wall, or when it failed for another reason while the app's own exit search had found nothing (seen live: after a bounce the proxy refused every tunnel for the model's host for eight minutes, the probes printed nothing, and bouncing again could not help).
+  - **A pause needs evidence from the turn's own heal.** A `heal.failed` from an earlier run or an earlier window in the shared events file does not put a turn to sleep. The heal's failure counts when its probes said the wall; or when it failed for another reason while the app's own exit search had found nothing *and* the engine's host cannot be reached through the gateway at that moment (seen live: after a bounce the proxy refused every tunnel for the model's host for eight minutes, the probes printed nothing, and bouncing again could not help). A tunnel that is open means: retry.
   - **The gateway check asks the engine's own host too.** The generic tunnel probe (a CDN trace) answered 200 while every request to the model's host was refused with 502. With an `opencode/…` model, `opencode.ai` must answer through the proxy before the service is called ready; with another provider, set `RIFT_GATEWAY_ENGINE_URL` to its host.
   - **A healer waiting for the lock waits for a whole heal** (3420 s by default, derived from the knobs) instead of giving up at 900 s and retrying into the middle of the bounces it was waiting out.
   - **When no exit has quota:** the heal's wait stops as soon as the app's own search has ended without a healthy exit (`rotation.stalled`), and the runner pauses the turn until the window resets (`run.quota_pause`, from the engine's `retryAfterMs`), then continues for free.
@@ -82,7 +82,7 @@ The merge kept **your conventions** and put the audit's logic behind them:
 
 | Claim | How it was checked |
 |---|---|
-| Heal and load fixes | `scripts/test_quota_heal.sh`: 57 cases, real scripts on a fake runtime, no network; the strict verifier runs on every case's events. Each fix has a case that failed before it, and a case for what must *not* happen (the circuit breaker still trips; nothing pauses without a reset time, or after a heal that failed for another reason; an app that alternates between two burned exits does not make attempts free). |
+| Heal and load fixes | `scripts/test_quota_heal.sh`: 59 cases, real scripts on a fake runtime, no network; the strict verifier runs on every case's events. Each fix has a case that failed before it, and a case for what must *not* happen (the circuit breaker still trips; nothing pauses without a reset time, or after a heal that failed for another reason; an app that alternates between two burned exits does not make attempts free). |
 | Your tests still pass | `verify/test_heal.sh` against the upstream template (3 of 3 runs here; a reviewer who used a different reference script saw one failure in three, in scenario S2), `verify/test_patterns.sh` 26 cases, `scripts/test_events_evidence.py` 19, the Phase 0 checks unchanged |
 | Your receipt still verifies | `scripts/events_evidence.py` and `scripts/smoke_evidence.py` both PASS on `receipts/phase-1/sandbox/hammer` |
 | A real wall, healed | `docs/audit/heal-live-events.jsonl`: the first WARP exit burned too, second pass recovered, 70 s |
@@ -112,7 +112,9 @@ The merge kept **your conventions** and put the audit's logic behind them:
 ## Commands
 
 ```bash
-bash scripts/test_quota_heal.sh                            # 57 cases, about 9 minutes, no network
+bash scripts/test_quota_heal.sh                            # 59 cases, about 10 minutes, no network
+# (not on a machine where a live heal may run at the same time: a live bounce
+#  stops every process named like the app, the harness's fake app included)
 RIFT_CASE_ONLY="<words of a title>" bash scripts/test_quota_heal.sh   # one case in seconds
 UPSTREAM_START_SCRIPT=<template>/.github/scripts/start_wazi_app.sh bash verify/test_heal.sh
 python3 -m unittest discover -s rift/tests -t .            # phone link, 60 tests

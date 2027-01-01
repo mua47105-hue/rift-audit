@@ -1,5 +1,9 @@
-2027-01-01T09:12:31.949Z Failed to fetch models.dev
-2027-01-01T09:13:45.367Z Failed to drain Session
-2027-01-01T09:13:55.645Z Failed to fetch models.dev
-2027-01-01T09:19:36.285Z Failed to fetch models.dev
-2027-01-01T09:21:45.625Z Failed to drain Session
+# The engine's own log during run 4's second heal (UTC; local time is UTC+8).
+# Every line in which the proxy refused a tunnel, 17:05-17:25 local.
+# 6 lines; the gateway check (a CDN trace) answered 200 at 17:11:46 and 17:20:16 local.
+09:07:31  https://models.opencode.ai/experimental/v2.0/api.json  Failed to fetch models.dev      ERR_PROXY_TUNNEL
+09:12:31  https://models.opencode.ai/experimental/v2.0/api.json  Failed to fetch models.dev      ERR_PROXY_TUNNEL
+09:13:45  -                                                     Failed to drain Session         ERR_PROXY_TUNNEL: Proxy refused to open a tunnel: 502 Bad Gateway
+09:13:55  https://models.opencode.ai/experimental/v2.0/api.json  Failed to fetch models.dev      ERR_PROXY_TUNNEL
+09:19:36  https://models.opencode.ai/experimental/v2.0/api.json  Failed to fetch models.dev      ERR_PROXY_TUNNEL
+09:21:45  -                                                     Failed to drain Session         ERR_PROXY_TUNNEL: Proxy refused to open a tunnel: 502 Bad Gateway

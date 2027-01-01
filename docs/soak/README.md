@@ -103,7 +103,7 @@ now runs a snapshot of the committed scripts, see below).
 | Wall hits | 33 | 6 |
 | Bounces of the shared engine | 9 | 7 |
 | Heals | 36 (33 of them probe-only) | 3, none overlapping |
-| Pauses for a window reset | not a thing the runtime could do | 5; the first three resumed on time |
+| Pauses for a window reset | not a thing the runtime could do | 5; four resumed on time, the fifth belonged to the worker killed at 18:20 |
 | Workers that finished | 0 of 8 | 5 with a summary, 1 more with all six turns answered |
 
 The evidence is in [run4-after/](run4-after/): the events, the report
@@ -113,8 +113,10 @@ heal in them has ended.
 
 What the timeline shows, in order:
 
-- **The slots worked.** At most three turns were in flight at any moment.
-  The first 38 turns produced no wall at all. They also showed a fault:
+- **The slots worked.** A turn's call holds one of three slot locks while
+  it runs, so at most three calls were in flight. (The events cannot show
+  this directly, because a call's event is written after its release.) The
+  first 37 calls produced no wall at all. They also showed a fault:
   the same three workers won every free slot (the longest wait for a first
   slot was 1526 s), because a runner that releases a slot asks for the next
   one milliseconds later. A runner now waits one poll interval before asking
@@ -125,20 +127,23 @@ What the timeline shows, in order:
 - **That bounce killed a turn after 660 s of work.** The runner's retry
   waited for the heal to finish (`call.retry heal_wait_s=300`, the cap),
   then met the wall like everyone else.
-- **The heal failed honestly** after three passes and 760 s: every probe
-  said the wall. The worker that had asked for it paused for the window
+- **The heal failed honestly** after three passes and 760 s: its first
+  probe got no answer at all, the next two said the wall. The worker that
+  had asked for it paused for the window
   (`run.quota_pause`, the provider said 61–72 minutes).
 - **The two workers waiting on the lock did not repeat those three
   bounces** (`heal.not_repeated`); they paused too.
 - **All three resumed on time**, about 70 minutes later, and the next six
-  turns went through on the reset window.
+  turns went through on the reset window. A fourth pause in the second
+  cycle also ended when it said it would.
 
 Then the run showed two things the code did not handle:
 
 - **After the second bounce the gateway check said 200 and the engine could
-  reach nothing.** The check asks a CDN; the engine asks `opencode.ai`. For
-  eight minutes the proxy answered every tunnel request for it with 502
-  ([the engine's log](run4-after/engine-log-refused-tunnels.txt)). The
+  reach nothing.** The check asks a CDN; the engine asks `opencode.ai`'s
+  hosts. For eight minutes the proxy refused every tunnel the engine asked
+  for (`ERR_PROXY_TUNNEL`, 502;
+  [the engine's log](run4-after/engine-log-refused-tunnels.txt)). The
   probes hung for 90–120 s each and printed nothing, so the heal failed
   with the verdict `other` after 1102 s. The gateway check now asks the
   engine's own host as well.
@@ -147,10 +152,11 @@ Then the run showed two things the code did not handle:
   its bounces. The default wait is now a whole heal.
 
 The 15:00 code paused after any failed heal, which was right here by luck:
-the app's own search had found nothing (it wrote `egress health rotation
-fell back to usage reset` every five minutes for the rest of the run,
-[without one](run4-after/app-log-fell-back.txt) `rotation finished` line,
-which the stall detector did not read). When the window reset at about
+the app's own search had found nothing (each of its searches, about six
+minutes apart, ended with `egress health rotation fell back to usage reset`
+and not one `rotation finished` line,
+[the log as the last bounce left it](run4-after/app-log-tail.txt); the stall
+detector did not read that line then). When the window reset at about
 18:20 the app still had no exit it considered healthy, and the last
 worker's call died on the dead tunnel (`ERR_PROXY_TUNNEL`, 128 s). The
 committed code pauses in this state on evidence (the app's search found

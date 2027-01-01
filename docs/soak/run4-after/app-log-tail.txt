@@ -1,0 +1,44 @@
+# The app's own exit search (its log, /tmp/wazi-app.log, as the last bounce of run 4 left it at 18:35).
+# The app writes no timestamps; the file's modification times during the run were 18:06:47, 18:13:05, 18:19:18, 18:35:03.
+# The log is emptied at every launch (the app writes its stdout and stderr to it).
+
+  pass: 2
+}
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.247.68',
+  verdict: 'rotate',
+  pass: 2
+}
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.247.68',
+  verdict: 'rotate',
+  pass: 2
+}
+[egress] candidate {
+  transport: 'WARP built-in (WireGuard)',
+  ip: '2a09:bac5:3987:2e1e::498:c',
+  verdict: 'rotate',
+  pass: 2
+}
+[egress] candidate { transport: 'Direct', ip: '8.212.10.159', verdict: 'rotate', pass: 3 }
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.215.69',
+  verdict: 'rotate',
+  pass: 3
+}
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.247.68',
+  verdict: 'rotate',
+  pass: 3
+}
+[egress] candidate {
+  transport: 'WARP built-in (MASQUE)',
+  ip: '104.28.247.68',
+  verdict: 'rotate',
+  pass: 3
+}
+egress health rotation fell back to usage reset without starting { status: 'missing' }
