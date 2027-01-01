@@ -44,7 +44,9 @@ import hashlib
 import json
 import logging
 import os
+import re
 import sys
+import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -62,6 +64,19 @@ DEFAULT_STATE_FILE = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/
 MAX_READ_BYTES = 256 * 1024
 DELTA_TEXT_CAP = 2000
 ENGINE_BACKOFF_MAX_S = 30.0
+
+# The provider's own free-tier wall messages. This mirrors the STRONG half of
+# the pattern table in .github/scripts/factory_common.sh; a run that fails with
+# one of these is out of quota, not broken, and is healed rather than retried.
+FREE_LIMIT_RE = re.compile(
+    r"free usage limit|provider\.free-limit|FreeUsageLimitError|free usage reached|usage limit reached"
+    r"|daily free limit|free limit reached|quota exhaust", re.I)
+# The command that rotates + bounces + probes the app. Set it to something like
+#   cd /path/to/rift && bash .github/scripts/start_wazi_app.sh heal
+HEAL_CMD_ENV = "RIFT_HEAL_CMD"
+HEAL_TIMEOUT_S = 1200.0
+# A heal that does not help must not repeat forever: at most this many per hour.
+HEAL_MAX_PER_HOUR = 3
 
 
 def _redact(obj: Any) -> Any:
@@ -310,6 +325,11 @@ class PermissionDenied(Exception):
     pass
 
 
+def egress_active_ip(raw: dict[str, Any]) -> str:
+    """The exit IP in use right now, or "" when unknown. Never the proxy URL."""
+    return str((raw.get("active") or {}).get("ip") or "")
+
+
 def egress_summary(raw: dict[str, Any]) -> dict[str, Any]:
     """The quota engine's state, without the loopback proxy URL (it carries a password)."""
     active = raw.get("active") or {}
@@ -338,6 +358,12 @@ class Bridge:
         self.prompt_counts: dict[str, int] = {}
         self.busy: set[str] = set()
         self.session_ids: set[str] = set()
+        self.heal_cmd = os.environ.get(HEAL_CMD_ENV) or None
+        self.healing: asyncio.Task | None = None
+        self.heal_times: list[float] = []
+        self.heal_results: list[bool] = []
+        self.last_prompt: dict[str, tuple[str, str]] = {}
+        self.exit_at_prompt: dict[str, str] = {}
 
     # -- connection ---------------------------------------------------------
 
@@ -499,6 +525,8 @@ class Bridge:
                 # Replay the recorded answer, with the duplicate marker on top.
                 return {**(recorded if isinstance(recorded, dict) else {"result": recorded}), "delivered": True, "duplicate": True}
         self.prompt_counts[chat_id] = self.prompt_counts.get(chat_id, 0) + 1
+        self.last_prompt[chat_id] = (key, text)
+        self.exit_at_prompt[chat_id] = self._egress_ip()
         # While a turn is running, a new message queues behind it unless the
         # phone explicitly asks to steer the running turn.
         delivery = "steer" if payload.get("steer") else "queue"
@@ -560,6 +588,77 @@ class Bridge:
 
     # -- outbound events ----------------------------------------------------
 
+    # -- quota: heal and re-run -----------------------------------------------
+
+    async def _quota_event(self, **fields: Any) -> None:
+        await self._send(p.event(None, p.EVENT_QUOTA_STATE, fields))
+
+    async def _on_free_limit(self, chat_id: str) -> None:
+        """A run hit the free-tier wall: free its key, heal once, run it again.
+
+        The heal (rotate, bounce, probe) is the quota runtime's own script, run
+        at most once at a time and at most HEAL_MAX_PER_HOUR times an hour, so
+        a wall that no rotation clears cannot loop. While it runs the phone is
+        told what is happening through quota.state events.
+        """
+        pending = self.last_prompt.get(chat_id)
+        if pending is not None:
+            self.idem.release(pending[0])  # delivered, but not answered: may run again
+        await self._quota_event(chat_id=chat_id, free_limit=True, heal="needed")
+        if not self.heal_cmd:
+            await self._quota_event(chat_id=chat_id, heal="not_configured", halted=True)
+            return
+        now = time.monotonic()
+        self.heal_times = [t for t in self.heal_times if now - t < 3600]
+        if len(self.heal_times) >= HEAL_MAX_PER_HOUR:
+            await self._quota_event(chat_id=chat_id, heal="refused", halted=True, reason=f"more than {HEAL_MAX_PER_HOUR} heals in the last hour")
+            return
+        if self.healing is not None and not self.healing.done():
+            await self._quota_event(chat_id=chat_id, heal="already_running")
+            await self.healing
+        else:
+            self.heal_times.append(now)
+            self.healing = asyncio.create_task(self._heal(chat_id))
+            await self.healing
+        if self.heal_results and not self.heal_results[-1]:
+            await self._quota_event(chat_id=chat_id, halted=True, heal="failed")
+            return
+        if pending is not None:
+            await self._quota_event(chat_id=chat_id, heal="rerun_started")
+            try:
+                await self._chat_send({"chat_id": chat_id, "text": pending[1], "idempotency_key": pending[0]})
+            except EngineError as exc:
+                await self._quota_event(chat_id=chat_id, halted=True, heal="rerun_failed", error=exc.code)
+
+    def _egress_ip(self) -> str:
+        if self.egress_json and self.egress_json.exists():
+            try:
+                return egress_active_ip(json.loads(self.egress_json.read_text(encoding="utf-8")))
+            except (ValueError, OSError):
+                return ""
+        return ""
+
+    async def _heal(self, chat_id: str) -> bool:
+        started = time.monotonic()
+        await self._quota_event(chat_id=chat_id, heal="started")
+        # Tell the heal which exit was burned. The app's watchdog has usually
+        # rotated by the time we get here; with the burned IP it skips its
+        # rotation wait instead of sitting out the full window.
+        env = dict(os.environ)
+        burned = self.exit_at_prompt.get(chat_id, "")
+        if burned:
+            env["WAZI_BURNED_EXIT_IP"] = burned
+        proc = await asyncio.create_subprocess_shell(self.heal_cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, env=env)
+        try:
+            await asyncio.wait_for(proc.communicate(), HEAL_TIMEOUT_S)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.communicate()
+        ok = proc.returncode == 0
+        self.heal_results.append(ok)
+        await self._quota_event(chat_id=chat_id, heal="verified" if ok else "failed", duration_s=round(time.monotonic() - started, 1))
+        return ok
+
     async def _pump_events(self, ws) -> None:
         while True:
             try:
@@ -576,6 +675,8 @@ class Bridge:
         sid = data.get("sessionID")
         if sid is not None and sid not in self.session_ids:
             return  # another directory's session: not this phone's business
+        if ev.get("type") == "session.execution.failed" and sid and FREE_LIMIT_RE.search(json.dumps(data.get("error") or "")):
+            asyncio.create_task(self._on_free_limit(sid))
         for frame in map_engine_event(ev):
             payload = frame.get("payload") or {}
             if frame.get("event") == p.EVENT_AGENT_STATUS and payload.get("chat_id"):

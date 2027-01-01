@@ -50,7 +50,7 @@ start_relay() {
 : > "$E2E/relay.log"
 start_relay
 
-(cd "$REPO" && RIFT_BRIDGE_TOKEN="$PC_TOK" exec python3 -m rift.bridge \
+(cd "$REPO" && RIFT_BRIDGE_TOKEN="$PC_TOK" RIFT_HEAL_CMD="${RIFT_HEAL_CMD:-cd $ROOT && bash .github/scripts/start_wazi_app.sh heal}" exec python3 -m rift.bridge \
    --relay "ws://127.0.0.1:$PORT" --device-id pc-1 --name rift-bridge \
    --service-json "$SERVICE_JSON" --roots "$WORK" \
    --state-file "$E2E/bridge-state.json" --egress-json "$HOME/.config/ai.wazicode.desktop/egress/egress.json") > "$E2E/bridge.log" 2>&1 &
