@@ -71,6 +71,11 @@ jobs:
       - name: Property check on the verifier
         run: python3 -I verify/properties_evidence.py
 
+      - name: Quota-heal harness (real scripts, fake runtime)
+        # The Phase 1 fixes for F1, F2, F3, F4 and F6, driven end to end. Uses
+        # no network, no Wazi app and no model; everything runs in one temp dir.
+        run: bash scripts/test_quota_heal.sh
+
       - name: Verifier refuses a planted false PASS
         # The one thing that must not break, checked in CI: a run whose summary
         # says PASS while a call's output lacks its marker must exit 1 (FAIL).

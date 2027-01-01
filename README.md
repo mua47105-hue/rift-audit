@@ -20,6 +20,17 @@ engine and the egress, and orchestrates around it.
 > [docs/baseline.md](docs/baseline.md); the fix is the first phase-1 change. Later phases
 > add the bridge daemon, relay server and mobile app; the plan is [BRIEF.md](BRIEF.md).
 
+> **Phase 1, first half (branch `phase-1-quota-heal`): the heal is now multi-pass and observable.**
+> Findings F1, F2, F3, F4 and F6 from [docs/baseline.md](docs/baseline.md) are fixed: the heal
+> retries up to `WAZI_HEAL_PASSES` (3) passes; a transient right after a rotation is retried once;
+> "healthy" requires the egress gateway to accept a tunnel, not just the engine port; the rotation
+> wait is 600 s with an at-once skip when the exit already changed; a run stops after 3 consecutive
+> failures. Every script writes JSON events to `/tmp/rift-events.jsonl`. One pattern table decides
+> what counts as the free-tier wall. **Proven:** `scripts/test_quota_heal.sh`, 21 cases against a
+> fake runtime, run in CI. **Not proven here:** the fixes on a real quota wall on a GitHub runner;
+> F5 (evidence-folder isolation) is not addressed. The phone link itself (relay, bridge, phone
+> simulator) is a separate branch, `phase-2-relay-foundation`.
+
 ## What is here
 
 | Path | What it is |
