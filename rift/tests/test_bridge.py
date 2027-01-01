@@ -352,6 +352,122 @@ class EngineResilience(unittest.TestCase):
         self.assertEqual(run(scenario()), "engine_http_404")
 
 
+class HealHookup(unittest.TestCase):
+    """A run that hits the free-tier wall is healed and run again, never looped."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.engine = FakeEngine()
+        self.bridge = make_bridge(self.tmp, self.engine)
+        self.sent: list[dict] = []
+        outer = self
+
+        class Ws:
+            async def send(self, raw):
+                outer.sent.append(json.loads(raw))
+
+        self.bridge.ws = Ws()
+        chat_id = run(self.bridge._dispatch("chat.new", {"title": "t"}))["chat_id"]
+        self.chat_id = chat_id
+        run(self.bridge._dispatch("chat.send", {"chat_id": chat_id, "text": "do it", "idempotency_key": "run-9:0"}))
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def quota(self) -> list[dict]:
+        return [e["payload"] for e in self.sent if e.get("event") == p.EVENT_QUOTA_STATE]
+
+    def prompts(self) -> int:
+        return len([c for c in self.engine.calls if c[0] == "prompt"])
+
+    def test_the_wall_is_told_apart_from_a_transient(self):
+        live_error = {"type": "provider.free-limit", "message": "Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.", "status": 429, "retryAfterMs": 4122000}
+        self.assertTrue(b.FREE_LIMIT_RE.search(json.dumps(live_error)))
+        self.assertTrue(b.FREE_LIMIT_RE.search("FreeUsageLimitError"))
+        self.assertIsNone(b.FREE_LIMIT_RE.search("ERR_PROXY_TUNNEL: Proxy refused to open a tunnel: 502 Bad Gateway"))
+        self.assertIsNone(b.FREE_LIMIT_RE.search("session cancelled by user"))
+
+    def test_a_successful_heal_runs_the_message_again(self):
+        self.bridge.heal_cmd = "exit 0"
+        run(self.bridge._on_free_limit(self.chat_id))
+        self.assertEqual(self.prompts(), 2)
+        self.assertEqual(self.bridge.heal_results, [True])
+        kinds = [q.get("heal") for q in self.quota()]
+        self.assertEqual(kinds, ["needed", "started", "verified", "rerun_started"])
+        self.assertNotIn("halted", self.quota()[-1])
+        # The re-run replaced the recorded answer, so a phone retry is still a duplicate.
+        again = run(self.bridge._dispatch("chat.send", {"chat_id": self.chat_id, "text": "do it", "idempotency_key": "run-9:0"}))
+        self.assertTrue(again["duplicate"])
+
+    def test_the_heal_is_told_the_burned_exit(self):
+        egress = self.tmp / "egress.json"
+        egress.write_text(json.dumps({"routing": True, "active": {"transport": "masque", "ip": "203.0.113.5", "proxyUrl": "http://u:secret@127.0.0.1:1"}}))
+        self.bridge.egress_json = egress
+        self.bridge.heal_cmd = 'test "$WAZI_BURNED_EXIT_IP" = 203.0.113.5'
+        run(self.bridge._chat_send({"chat_id": self.chat_id, "text": "again", "idempotency_key": "run-9:1"}))
+        run(self.bridge._on_free_limit(self.chat_id))
+        self.assertEqual(self.bridge.heal_results, [True])
+        self.assertNotIn("secret", json.dumps(self.sent))
+
+    def test_a_failed_heal_halts_and_leaves_the_message_free_to_retry(self):
+        self.bridge.heal_cmd = "exit 1"
+        run(self.bridge._on_free_limit(self.chat_id))
+        self.assertEqual(self.prompts(), 1)
+        self.assertEqual(self.bridge.heal_results, [False])
+        self.assertTrue(self.quota()[-1]["halted"])
+        self.assertEqual(self.quota()[-1]["heal"], "failed")
+        self.assertTrue(self.bridge.idem.claim("run-9:0"))
+
+    def test_heals_are_capped_per_hour(self):
+        self.bridge.heal_cmd = "exit 0"
+        for _ in range(b.HEAL_MAX_PER_HOUR):
+            run(self.bridge._on_free_limit(self.chat_id))
+        run(self.bridge._on_free_limit(self.chat_id))
+        self.assertEqual(len(self.bridge.heal_times), b.HEAL_MAX_PER_HOUR)
+        self.assertEqual(self.prompts(), 1 + b.HEAL_MAX_PER_HOUR)
+        self.assertEqual(self.quota()[-1]["heal"], "refused")
+        self.assertTrue(self.quota()[-1]["halted"])
+
+    def test_without_a_heal_command_the_phone_is_told_and_nothing_loops(self):
+        self.bridge.heal_cmd = None
+        run(self.bridge._on_free_limit(self.chat_id))
+        self.assertEqual(self.prompts(), 1)
+        self.assertEqual([q.get("heal") for q in self.quota()], ["needed", "not_configured"])
+        self.assertTrue(self.quota()[-1]["halted"])
+
+    def test_the_live_failure_event_shape_triggers_it(self):
+        import asyncio
+
+        self.bridge.heal_cmd = "exit 0"
+
+        async def scenario():
+            await self.bridge._forward_event(self.bridge.ws, {"id": "evt_1", "type": "session.execution.failed", "data": {
+                "sessionID": self.chat_id,
+                "error": {"type": "provider.free-limit", "message": "Free usage limit reached.", "status": 429, "retryAfterMs": 4122000}}})
+            pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
+            await asyncio.gather(*pending)
+
+        run(scenario())
+        self.assertEqual(self.prompts(), 2)
+        self.assertIn("session.execution.failed", [e["payload"].get("kind") for e in self.sent if e.get("event") == p.EVENT_AGENT_STATUS])
+
+    def test_a_transient_failure_does_not_heal(self):
+        import asyncio
+
+        self.bridge.heal_cmd = "exit 0"
+
+        async def scenario():
+            await self.bridge._forward_event(self.bridge.ws, {"id": "evt_2", "type": "session.execution.failed", "data": {
+                "sessionID": self.chat_id, "error": {"type": "runtime", "message": "ERR_PROXY_TUNNEL: Proxy refused to open a tunnel: 502 Bad Gateway"}}})
+            await asyncio.sleep(0.05)
+
+        run(scenario())
+        self.assertEqual(self.prompts(), 1)
+        self.assertEqual(self.quota(), [])
+
+
 class WorkspaceJail(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
