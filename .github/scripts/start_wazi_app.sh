@@ -423,8 +423,10 @@ probe_engine() {
     log "probe did not answer FC_OK (phase ${phase}, pass ${pass}, exit ${rc}, ${cls}); last lines:"
     tail -5 "$out" "$err" 2>/dev/null | sed 's/^/  | /' >&2
   fi
+  local size=()
+  [ "$verdict" = ok ] || size=("out_bytes:=$(wc -c <"$out" 2>/dev/null || echo 0)")   # 0 is the F1 signature
   emit_event probe "phase=$phase" "pass:=$pass" "verdict=$verdict" "rc:=$rc" \
-    "seconds=$(rift_ms_diff_s "$t0" "$(date +%s%3N)")" ${other:+out_bytes:=$(wc -c <"$out" 2>/dev/null || echo 0)}
+    "seconds=$(rift_ms_diff_s "$t0" "$(date +%s%3N)")" ${size[@]+"${size[@]}"}
   rm -f "$out" "$err"
   return "$other"
 }
