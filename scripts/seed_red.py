@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Seed one real defect per property into throwaway copies and keep the red runs.
 
-For each ledger row this plants a single edit in a `git archive HEAD` copy of
-scripts/smoke_evidence.py, runs the row's check there, and writes the failing
-output to verify/red/<id>.txt. The project tree is never seeded.
+For each entry this plants a single edit in a `git archive HEAD` copy of one
+file, runs the entry's check there, and writes the failing output to
+verify/red/<id>.txt. The project tree is never seeded.
 
 A check that stays green with its defect in place is reported as SURVIVED and
-fails this script: that check is testing nothing.
+fails this script: that check is testing nothing. Before any defect is planted
+the clean copy of every check must pass, and a red that is a traceback rather
+than a reported violation is rejected as INVALID.
 
-Usage:  python3 -I scripts/seed_red.py
+Usage:  python3 -I scripts/seed_red.py [id ...]
 """
 from __future__ import annotations
 
@@ -20,50 +22,84 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CHECK = ["python3", "-I", "verify/properties_evidence.py"]
+PROPS = "python3 -I verify/properties_evidence.py"
+HEAL = "bash verify/test_heal.sh"
+PATTERNS = "bash verify/test_patterns.sh"
+EVENTS = "python3 -I scripts/test_events_evidence.py"
 
-# id -> (what the defect is, old text, new text)
-# Note on redundancy: the three arithmetic checks in judge() (failed count, adds-up-to-N,
-# ok+healed==answered) imply one another, so disabling any ONE of them alone changes
-# nothing observable and the check rightly stays green. Those two edits were tried and
-# are recorded here as survivors-by-redundancy, not as gaps.
-DEFECTS = {
-    "evidence-state": (
-        "a fourth verdict status 'OK' instead of PASS",
-        '    status = "PASS" if not unanswered and not summary_wrong else "FAIL"',
-        '    status = "OK" if not unanswered and not summary_wrong else "FAIL"  # SEEDED',
-    ),
-    "evidence-transition": (
-        "PASS is returned with no reason at all",
-        '        reasons.append(f"all {evidence.calls} calls answered with their own marker")',
-        '        pass  # SEEDED: no reason on PASS',
-    ),
-    "evidence-precondition": (
-        "the stale-summary guard is removed (an aborted run's old summary is accepted)",
-        "        if not archived and outputs[seq] is not None and path.stat().st_mtime > summary_mtime:",
-        "        if False:  # SEEDED: stale guard removed",
-    ),
-    "evidence-precondition-cap": (
-        "the call-count cap is removed (an absurd count is looped over)",
-        "    if calls > MAX_CALLS:",
-        "    if False:  # SEEDED: cap removed",
-    ),
-    "evidence-postcondition": (
-        "the verdict ignores every summary contradiction (status looks only at unanswered calls)",
-        '    status = "PASS" if not unanswered and not summary_wrong else "FAIL"',
-        '    status = "PASS" if not unanswered else "FAIL"  # SEEDED: summary contradictions ignored',
-    ),
-    "evidence-invariant": (
-        "whole-line marker match weakened to a substring match",
-        "    return any(line.strip() == marker_for(seq) for line in plain.splitlines())",
-        "    return marker_for(seq) in plain  # SEEDED: substring, not whole line",
-    ),
-    "evidence-liveness": (
-        "judge() raises instead of returning on a missing output file",
-        '        return Verdict("UNVERIFIED", unanswered, reasons)',
-        '        raise RuntimeError("seeded: judge does not return on missing evidence")',
-    ),
-}
+VERIFIER = "scripts/smoke_evidence.py"
+LIFECYCLE = ".github/scripts/start_wazi_app.sh"
+PATTERN_TABLE = ".github/scripts/rift_patterns.sh"
+EVENTS_VALIDATOR = "scripts/events_evidence.py"
+
+# id, file, what the defect is, old text, new text, check command
+DEFECTS = [
+    dict(id="evidence-state", file=VERIFIER, cmd=PROPS,
+         what="a fourth verdict status 'OK' instead of PASS",
+         old='    status = "PASS" if not unanswered and not summary_wrong else "FAIL"',
+         new='    status = "OK" if not unanswered and not summary_wrong else "FAIL"  # SEEDED'),
+    dict(id="evidence-transition", file=VERIFIER, cmd=PROPS,
+         what="PASS is returned with no reason at all",
+         old='        reasons.append(f"all {evidence.calls} calls answered with their own marker")',
+         new='        pass  # SEEDED: no reason on PASS'),
+    dict(id="evidence-precondition", file=VERIFIER, cmd=PROPS,
+         what="the stale-summary guard is removed (an aborted run's old summary is accepted)",
+         old="        if not archived and outputs[seq] is not None and path.stat().st_mtime > summary_mtime:",
+         new="        if False:  # SEEDED: stale guard removed"),
+    dict(id="evidence-precondition-cap", file=VERIFIER, cmd=PROPS,
+         what="the call-count cap is removed (an absurd count is looped over)",
+         old="    if calls > MAX_CALLS:", new="    if False:  # SEEDED: cap removed"),
+    dict(id="evidence-postcondition", file=VERIFIER, cmd=PROPS,
+         what="the verdict ignores every summary contradiction (status looks only at unanswered calls)",
+         old='    status = "PASS" if not unanswered and not summary_wrong else "FAIL"',
+         new='    status = "PASS" if not unanswered else "FAIL"  # SEEDED: summary contradictions ignored'),
+    dict(id="evidence-invariant", file=VERIFIER, cmd=PROPS,
+         what="whole-line marker match weakened to a substring match",
+         old="    return any(line.strip() == marker_for(seq) for line in plain.splitlines())",
+         new="    return marker_for(seq) in plain  # SEEDED: substring, not whole line"),
+    dict(id="evidence-liveness", file=VERIFIER, cmd=PROPS,
+         what="judge() raises instead of returning on a missing output file",
+         old='        return Verdict("UNVERIFIED", unanswered, reasons)',
+         new='        raise RuntimeError("seeded: judge does not return on missing evidence")'),
+    # phase 1: the heal
+    dict(id="heal-gives-up", file=LIFECYCLE, cmd=HEAL,
+         what="the heal probes once after a bounce and gives up (the template's phase-0 behaviour)",
+         old='WAZI_HEAL_PROBE_TRIES="${WAZI_HEAL_PROBE_TRIES:-3}"', new='WAZI_HEAL_PROBE_TRIES="${WAZI_HEAL_PROBE_TRIES:-1}"  # SEEDED'),
+    dict(id="heal-false-success", file=LIFECYCLE, cmd=HEAL,
+         what="the heal reports verified on any verdict except the wall",
+         old='''    verdict=0; probe_engine heal "$try" || verdict=$?
+    if [ "$verdict" -eq 0 ]; then
+      log "heal verified; $(egress_summary)"''',
+         new='''    verdict=0; probe_engine heal "$try" || verdict=$?
+    if [ "$verdict" -ne 2 ]; then  # SEEDED: a failed probe counts as verified
+      log "heal verified; $(egress_summary)"'''),
+    dict(id="heal-no-gateway-wait", file=LIFECYCLE, cmd=HEAL,
+         what="the heal probes before the gateway carries traffic",
+         old='''  bounce || return 1
+  wait_for_gateway || true
+  # RIFT (phase 1): probe up to WAZI_HEAL_PROBE_TRIES times.''',
+         new='''  bounce || return 1
+  # RIFT (phase 1): probe up to WAZI_HEAL_PROBE_TRIES times.  # SEEDED: no gateway wait'''),
+    # phase 1: the pattern table
+    dict(id="patterns-order", file=PATTERN_TABLE, cmd=PATTERNS,
+         what="the quota check runs before the content-filter check",
+         old='''  if printf '%s' "$text" | rift_matches - "$RIFT_RE_CONTENT_FILTER"; then echo filtered; return 0; fi
+  if printf '%s' "$text" | rift_matches - "$RIFT_RE_FREE_LIMIT"; then echo wall; return 0; fi''',
+         new='''  if printf '%s' "$text" | rift_matches - "$RIFT_RE_FREE_LIMIT"; then echo wall; return 0; fi  # SEEDED: order swapped
+  if printf '%s' "$text" | rift_matches - "$RIFT_RE_CONTENT_FILTER"; then echo filtered; return 0; fi'''),
+    dict(id="patterns-bare-429", file=PATTERN_TABLE, cmd=PATTERNS,
+         what="a bare 429 counts as the wall",
+         old="""RIFT_RE_QUOTA_429='(429|rate[ _-]?limit).{0,80}(free|quota)|(free|quota).{0,80}(429|rate[ _-]?limit)'""",
+         new="""RIFT_RE_QUOTA_429='(429|rate[ _-]?limit)'  # SEEDED: bare 429 counts"""),
+    # phase 1: the events validator
+    dict(id="events-false-verified", file=EVENTS_VALIDATOR, cmd=EVENTS,
+         what="the validator accepts heal.verified without an answering probe",
+         old='''            if name == "heal.verified" and (not probes or verdicts[-1] != "ok"):
+                problems.append("heal.verified without a last heal probe that answered")''',
+         new='''            pass  # SEEDED: verified is not checked against the probes'''),
+]
+# Redundancy note (phase 0): the three arithmetic checks in judge() imply one
+# another, so disabling any ONE alone changes nothing observable.
 
 
 def archive_to(dest: Path) -> None:
@@ -72,58 +108,67 @@ def archive_to(dest: Path) -> None:
         tar.extractall(dest, filter="data")
 
 
-def main() -> int:
+def run_check(cmd: str, cwd: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, cwd=cwd, shell=True, capture_output=True, text=True, timeout=900)
+
+
+def head() -> str:
+    return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+
+
+def main(argv: list[str]) -> int:
+    wanted = set(argv[1:])
+    entries = [d for d in DEFECTS if not wanted or d["id"] in wanted]
     red_dir = ROOT / "verify" / "red"
     red_dir.mkdir(parents=True, exist_ok=True)
-    # Control first: the UNSEEDED archive copy must pass. A check that fails on clean
-    # code proves nothing, and every "red" below would be a crash, not a catch.
-    with tempfile.TemporaryDirectory(prefix="red-control-") as tmp:
-        archive_to(Path(tmp))
-        control = subprocess.run(CHECK, cwd=tmp, capture_output=True, text=True, timeout=600)
-        if control.returncode != 0:
-            print("CONTROL FAILED: the unseeded check does not pass on HEAD; refusing to seed.")
-            print((control.stdout + control.stderr)[-1500:])
-            return 3
-        print(f"control: clean copy at HEAD passes ({control.stdout.strip().splitlines()[-1]})")
-    # A red is only a catch when the output names a property, not a traceback.
-    survived: list[str] = []
-    for ident, (what, old, new) in DEFECTS.items():
-        with tempfile.TemporaryDirectory(prefix=f"red-{ident}-") as tmp:
+    # Control first: every check must pass on the UNSEEDED archive copy.
+    for cmd in sorted({d["cmd"] for d in entries}):
+        with tempfile.TemporaryDirectory(prefix="red-control-") as tmp:
             archive_to(Path(tmp))
-            target = Path(tmp) / "scripts" / "smoke_evidence.py"
+            control = run_check(cmd, Path(tmp))
+            if control.returncode != 0:
+                print(f"CONTROL FAILED: `{cmd}` does not pass on HEAD; refusing to seed.")
+                print((control.stdout + control.stderr)[-1500:])
+                return 3
+            last = (control.stdout.strip().splitlines() or ["pass"])[-1]
+            print(f"control: `{cmd}` passes on the clean copy ({last[:90]})")
+    survived: list[str] = []
+    for d in entries:
+        with tempfile.TemporaryDirectory(prefix=f"red-{d['id']}-") as tmp:
+            archive_to(Path(tmp))
+            target = Path(tmp) / d["file"]
             source = target.read_text()
-            if source.count(old) != 1:
-                print(f"{ident}: cannot seed, anchor found {source.count(old)} times")
+            if source.count(d["old"]) != 1:
+                print(f"{d['id']}: cannot seed, anchor found {source.count(d['old'])} times in {d['file']}")
                 return 2
-            target.write_text(source.replace(old, new))
-            proc = subprocess.run(CHECK, cwd=tmp, capture_output=True, text=True, timeout=600)
+            target.write_text(source.replace(d["old"], d["new"]))
+            proc = run_check(d["cmd"], Path(tmp))
             out = proc.stdout + proc.stderr
+            if proc.returncode == 0:
+                print(f"SURVIVED  {d['id']}: the check stayed green with '{d['what']}'")
+                survived.append(d["id"])
+                continue
+            if "Traceback" in out and "seed" not in out:
+                print(f"INVALID   {d['id']}: the check crashed instead of reporting a violation")
+                print(out[-800:])
+                return 4
             header = [
-                f"# red run for {ident}, seeded by scripts/seed_red.py from {subprocess.run(
-                    ['git', 'rev-parse', '--short', 'HEAD'], cwd=ROOT, capture_output=True, text=True
-                ).stdout.strip()}",
-                f"# defect: {what}",
-                f"# command (in a git-archive copy): {' '.join(CHECK)}",
+                f"# red run for {d['id']}, seeded by scripts/seed_red.py from {head()}",
+                f"# defect: {d['what']}",
+                f"# file: {d['file']}",
+                f"# command (in a git-archive copy): {d['cmd']}",
                 f"# exit: {proc.returncode}",
                 "",
             ]
-            if proc.returncode == 0:
-                print(f"SURVIVED  {ident}: the check stayed green with '{what}'")
-                survived.append(ident)
-                continue
-            if "Traceback" in out:
-                print(f"INVALID   {ident}: the check crashed instead of reporting a violation")
-                print(out[-800:])
-                return 4
-            (red_dir / f"{ident}.txt").write_text("\n".join(header) + out)
-            first = next((l.strip() for l in out.splitlines() if l.strip().startswith(("state", "transition", "precondition", "postcondition", "invariant", "liveness")) and ":" in l), "(see file)")
-            print(f"red       {ident}: exit {proc.returncode} — {first}")
+            (red_dir / f"{d['id']}.txt").write_text("\n".join(header) + out)
+            lines = [l.strip() for l in out.splitlines() if "FAIL" in l and ":" in l]
+            print(f"red       {d['id']}: exit {proc.returncode} — {(lines[0] if lines else 'see file')[:110]}")
     if survived:
         print(f"\n{len(survived)} check(s) survived their defect: {', '.join(survived)}")
         return 1
-    print(f"\nall {len(DEFECTS)} checks went red on their seeded defect; red files in verify/red/")
+    print(f"\nall {len(entries)} checks went red on their seeded defect; red files in verify/red/")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv))

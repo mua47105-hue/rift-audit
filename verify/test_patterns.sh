@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# The one pattern table for the free-tier wall, checked against what the engine
+# really printed and against the families BRIEF.md section 8 lists.
+#
+# Order is part of the contract: a content-filter refusal is classified before
+# the quota check, and a bare 429 is not the wall.
+#
+# Run:  bash verify/test_patterns.sh [-v]
+# Exit: 0 when every case classifies as expected; 1 otherwise.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=../.github/scripts/rift_patterns.sh
+. "$ROOT/.github/scripts/rift_patterns.sh"
+VERBOSE=0; [ "${1:-}" = "-v" ] && VERBOSE=1
+
+PASS=0; FAIL=0
+case_of() {  # case_of <label> <want> <text>
+  local got; got="$(printf '%s\n' "$3" | rift_classify_text -)"
+  if [ "$got" = "$2" ]; then PASS=$((PASS+1)); [ $VERBOSE -eq 1 ] && echo "  ok   $1 -> $got"
+  else FAIL=$((FAIL+1)); echo "  FAIL $1: got '$got', want '$2' for: $3"; fi
+}
+
+echo "=== pattern table: free-tier wall, content filter first, bare 429 rejected ==="
+
+# What the engine really prints at the wall, read from a kept receipt, not typed.
+REAL="$(tr -d '\033' < "$ROOT/receipts/phase-0/sandbox/run-1/call_18.err" | sed -E 's/\[[0-9;]*m//g' | grep -i 'free usage' | head -1 | sed -E 's/^[[:space:]]+//')"
+if [ -n "$REAL" ]; then
+  case_of "the engine's real wall message (receipt run-1 call 18)" wall "$REAL"
+else
+  echo "  SKIP the real-message case: receipts/phase-0/sandbox/run-1/call_18.err not present"
+fi
+
+# Every family BRIEF.md section 8 names.
+for text in \
+  "Free usage limit reached." \
+  "error: provider.free-limit" \
+  "FreeUsageLimitError: the free window is used up" \
+  "free usage reached for today" \
+  "usage limit reached" \
+  "daily free limit exceeded" \
+  "free limit reached, try later" \
+  "quota exhausted on this exit"; do
+  case_of "brief family" wall "$text"
+done
+# A 429 counts only with free or quota wording near it.
+case_of "429 with free context" wall "HTTP 429 Too Many Requests: free usage limit"
+case_of "rate limit with quota context" wall "rate limit exceeded for the anonymous quota"
+case_of "quota then 429" wall "quota window closed (429)"
+
+# A bare 429 is not the wall.
+case_of "bare 429" other "HTTP 429 Too Many Requests"
+case_of "bare 429, digits only" other "429"
+case_of "rate limit without quota wording" other "rate limit exceeded, retry after 30s"
+
+# Ordinary answers and errors.
+case_of "clean marker" other "SMOKE-7"
+case_of "network error" other "Error: ECONNRESET"
+case_of "content about quota without a limit" other "The quota system resets at midnight UTC."
+
+# Content-filter refusals come first, even beside wall wording.
+case_of "content filter" filtered "request blocked by the content filter"
+case_of "content filter with dashes" filtered "content-filter blocked this prompt"
+case_of "contentpolicy" filtered "ContentPolicyViolation"
+case_of "responsibleai" filtered "ResponsibleAI policy check failed"
+case_of "moderation" filtered "blocked by moderation"
+case_of "safety filter" filtered "safety filter triggered"
+case_of "filtered wins over wall" filtered "content filter: free usage limit reached"
+# "safety" alone, in an ordinary answer, is not a refusal.
+case_of "safety in ordinary text" other "For safety, keep backups."
+
+echo "=== $PASS cases hold, $FAIL failed ==="
+[ "$FAIL" -eq 0 ]

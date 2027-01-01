@@ -1,0 +1,50 @@
+{
+  "events": "receipts/phase-1/sandbox/hammer/events.jsonl",
+  "heals": [
+    {
+      "begin_ts": 1798777286110,
+      "end": "heal.verified",
+      "seconds": 169.4,
+      "probes": 1,
+      "probe_verdicts": [
+        "ok"
+      ],
+      "exit_ip": "47.57.232.232",
+      "transport": "Direct"
+    },
+    {
+      "begin_ts": 1798777465799,
+      "end": "heal.verified",
+      "seconds": 42.6,
+      "probes": 1,
+      "probe_verdicts": [
+        "ok"
+      ],
+      "exit_ip": "104.28.247.69",
+      "transport": "WARP built-in (MASQUE)"
+    },
+    {
+      "begin_ts": 1798777630164,
+      "end": "heal.verified",
+      "seconds": 48.9,
+      "probes": 1,
+      "probe_verdicts": [
+        "ok"
+      ],
+      "exit_ip": "104.28.247.69",
+      "transport": "WARP built-in (MASQUE)"
+    },
+    {
+      "begin_ts": 1798777811657,
+      "end": "heal.verified",
+      "seconds": 59.0,
+      "probes": 1,
+      "probe_verdicts": [
+        "ok"
+      ],
+      "exit_ip": "104.28.247.68",
+      "transport": "WARP built-in (MASQUE)"
+    }
+  ],
+  "problems": []
+}

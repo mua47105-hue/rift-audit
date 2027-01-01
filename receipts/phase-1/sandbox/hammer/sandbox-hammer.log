@@ -1,0 +1,195 @@
+=== PHASE 1 SANDBOX HAMMER run 2 2027-01-01T12:19:13+08:00 ===
+app_process: running
+xvfb_:99: running
+service_url: http://127.0.0.1:49374
+service_alive: yes
+egress: routing=True autoRotate=True rotations=4 active_transport=WARP built-in (MASQUE) exit_ip=104.28.215.69
+=== HAMMER 150 calls 2027-01-01T12:19:13+08:00 ===
+archived the previous run's evidence to /tmp/rift-runs/20270101T041913Z-previous
+=== Wazi quota smoke: 150 attached calls on opencode/deepseek-v4.1-flash-free#high ===
+call   1/150: ok
+call   2/150: ok
+call   3/150: ok
+call   4/150: ok
+call   5/150: ok
+call   6/150: ok
+call   7/150: ok
+call   8/150: ok
+call   9/150: ok
+call  10/150: ok
+call  11/150: ok
+call  12/150: ok
+call  13/150: ok
+call  14/150: ok
+call  15/150: ok
+call  16/150: ok
+call  17/150: ok
+call  18/150: ok
+call  19/150: ok
+call  20/150: ok
+call  21/150: ok
+call  22/150: ok
+call  23/150: ok
+call  24/150: ok
+call  25/150: ok
+call  26/150: ok
+call  27/150: ok
+call  28/150: ok
+call  29/150: ok
+call  30/150: ok
+call  31/150: ok
+call  32/150: ok
+call  33/150: ok
+call  34/150: ok
+call  35/150: ok
+call  36/150: ok
+call  37/150: ok
+call  38/150: ok
+call  39/150: ok
+call  40/150: ok
+call  41/150: ok
+call  42/150: ok
+call  43/150: free-tier window hit — app self-heal engaged
+[wazi-app] rotation completed (count 4 -> 5).
+[wazi-app] bouncing the Wazi app (engine re-binds through the active exit)...
+[wazi-app] app launched on display :99 (log: /tmp/wazi-app.log).
+[wazi-app] heal verified; routing=True autoRotate=True rotations=6 active_transport=Direct exit_ip=47.57.232.232
+call  43/150: healed (fresh exit)
+call  44/150: ok
+call  45/150: ok
+call  46/150: free-tier window hit — app self-heal engaged
+[wazi-app] rotation completed (count 6 -> 7).
+[wazi-app] bouncing the Wazi app (engine re-binds through the active exit)...
+[wazi-app] app launched on display :99 (log: /tmp/wazi-app.log).
+[wazi-app] heal verified; routing=True autoRotate=True rotations=7 active_transport=WARP built-in (MASQUE) exit_ip=104.28.247.69
+call  46/150: healed (fresh exit)
+call  47/150: ok
+call  48/150: ok
+call  49/150: ok
+call  50/150: ok
+call  51/150: ok
+call  52/150: ok
+call  53/150: ok
+call  54/150: ok
+call  55/150: ok
+call  56/150: ok
+call  57/150: ok
+call  58/150: ok
+call  59/150: ok
+call  60/150: ok
+call  61/150: ok
+call  62/150: ok
+call  63/150: ok
+call  64/150: ok
+call  65/150: ok
+call  66/150: ok
+call  67/150: ok
+call  68/150: ok
+call  69/150: ok
+call  70/150: ok
+call  71/150: ok
+call  72/150: ok
+call  73/150: ok
+call  74/150: ok
+call  75/150: ok
+call  76/150: ok
+call  77/150: ok
+call  78/150: ok
+call  79/150: ok
+call  80/150: ok
+call  81/150: ok
+call  82/150: ok
+call  83/150: ok
+call  84/150: ok
+call  85/150: free-tier window hit — app self-heal engaged
+[wazi-app] rotation completed (count 8 -> 9).
+[wazi-app] bouncing the Wazi app (engine re-binds through the active exit)...
+[wazi-app] app launched on display :99 (log: /tmp/wazi-app.log).
+[wazi-app] heal verified; routing=True autoRotate=True rotations=10 active_transport=WARP built-in (MASQUE) exit_ip=104.28.247.69
+call  85/150: healed (fresh exit)
+call  86/150: ok
+call  87/150: ok
+call  88/150: ok
+call  89/150: ok
+call  90/150: ok
+call  91/150: ok
+call  92/150: ok
+call  93/150: ok
+call  94/150: ok
+call  95/150: ok
+call  96/150: ok
+call  97/150: ok
+call  98/150: ok
+call  99/150: ok
+call 100/150: ok
+call 101/150: ok
+call 102/150: ok
+call 103/150: ok
+call 104/150: ok
+call 105/150: ok
+call 106/150: ok
+call 107/150: ok
+call 108/150: ok
+call 109/150: ok
+call 110/150: ok
+call 111/150: ok
+call 112/150: ok
+call 113/150: ok
+call 114/150: ok
+call 115/150: ok
+call 116/150: ok
+call 117/150: ok
+call 118/150: ok
+call 119/150: ok
+call 120/150: ok
+call 121/150: ok
+call 122/150: ok
+call 123/150: ok
+call 124/150: ok
+call 125/150: ok
+call 126/150: ok
+call 127/150: ok
+call 128/150: free-tier window hit — app self-heal engaged
+[wazi-app] rotation completed (count 10 -> 11).
+[wazi-app] bouncing the Wazi app (engine re-binds through the active exit)...
+[wazi-app] app launched on display :99 (log: /tmp/wazi-app.log).
+[wazi-app] heal verified; routing=True autoRotate=True rotations=12 active_transport=WARP built-in (MASQUE) exit_ip=104.28.247.68
+call 128/150: healed (fresh exit)
+call 129/150: ok
+call 130/150: ok
+call 131/150: ok
+call 132/150: ok
+call 133/150: ok
+call 134/150: ok
+call 135/150: ok
+call 136/150: ok
+call 137/150: ok
+call 138/150: ok
+call 139/150: ok
+call 140/150: ok
+call 141/150: ok
+call 142/150: ok
+call 143/150: ok
+call 144/150: ok
+call 145/150: ok
+call 146/150: ok
+call 147/150: ok
+call 148/150: ok
+call 149/150: ok
+call 150/150: ok
+=== Wazi quota smoke summary ===
+calls_ok: 146/150
+calls_healed_after_rotation: 4
+calls_failed: 0
+app_rotations_during_run: 4 -> 12
+exit_ips_seen: 104.28.247.70 104.28.215.70 104.28.215.69 47.57.232.232 104.28.247.69 104.28.215.68 104.28.247.68
+elapsed_s: 786
+events_file: /tmp/wazi-smoke/events.jsonl
+stopped_early: no
+VERDICT: PASS — every call answered; quota never stopped the workload.
+
+real	13m6.120s
+user	0m35.675s
+sys	0m9.730s
+SMOKE_EXIT=0
+=== END 2027-01-01T12:32:20+08:00 ===

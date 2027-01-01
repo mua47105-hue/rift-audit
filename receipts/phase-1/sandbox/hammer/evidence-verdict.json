@@ -1,0 +1,9 @@
+{
+  "smoke_dir": "receipts/phase-1/sandbox/hammer",
+  "archived": true,
+  "status": "PASS",
+  "unanswered": [],
+  "reasons": [
+    "all 150 calls answered with their own marker"
+  ]
+}
