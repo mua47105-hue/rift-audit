@@ -18,13 +18,48 @@ set -uo pipefail
 # hours without the quota ever stopping it.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# RIFT (phase 1): one pattern table for the wall, and structured events.
+# shellcheck source=rift_patterns.sh
+[ -f "$SCRIPT_DIR/rift_patterns.sh" ] && . "$SCRIPT_DIR/rift_patterns.sh"
+# shellcheck source=rift_events.sh
+[ -f "$SCRIPT_DIR/rift_events.sh" ] && . "$SCRIPT_DIR/rift_events.sh"
 
-BASE_DIR="/tmp/wazi-smoke"
-mkdir -p "$BASE_DIR"
+BASE_DIR="${RIFT_RUN_DIR:-/tmp/wazi-smoke}"
+RIFT_ARCHIVE_ROOT="${RIFT_ARCHIVE_ROOT:-/tmp/rift-runs}"
+# RIFT (phase 1): one run at a time per folder, and no stale evidence from an
+# earlier run. The lock is a directory, which mkdir creates atomically. The
+# previous contents are archived under RIFT_ARCHIVE_ROOT, never deleted.
+LOCK_DIR="$BASE_DIR/.lock"
+if ! mkdir "$BASE_DIR" 2>/dev/null; then :; fi
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+  if [ -f "$LOCK_DIR/pid" ] && kill -0 "$(cat "$LOCK_DIR/pid" 2>/dev/null)" 2>/dev/null; then
+    echo "::error:: another smoke run holds $BASE_DIR (pid $(cat "$LOCK_DIR/pid")); refusing to write into its evidence." >&2
+    exit 3
+  fi
+  echo "::warning:: removing a stale lock in $BASE_DIR (no live process)." >&2
+  rm -rf "$LOCK_DIR"; mkdir "$LOCK_DIR" || { echo "::error:: cannot lock $BASE_DIR" >&2; exit 3; }
+fi
+echo $$ > "$LOCK_DIR/pid"
+trap 'rm -rf "$LOCK_DIR"' EXIT
+if ls "$BASE_DIR"/summary.txt "$BASE_DIR"/call_*.out >/dev/null 2>&1; then
+  ARCHIVE="$RIFT_ARCHIVE_ROOT/$(date -u +%Y%m%dT%H%M%SZ)-previous"
+  mkdir -p "$ARCHIVE"
+  for f in "$BASE_DIR"/summary.txt "$BASE_DIR"/call_*.out "$BASE_DIR"/call_*.err "$BASE_DIR"/events.jsonl; do
+    [ -e "$f" ] && mv "$f" "$ARCHIVE/" 2>/dev/null
+  done
+  echo "archived the previous run's evidence to $ARCHIVE"
+fi
+RIFT_EVENTS_FILE="$BASE_DIR/events.jsonl"
+export RIFT_EVENTS_FILE
 
 WAZI_SMOKE_CALLS="${WAZI_SMOKE_CALLS:-25}"
 WAZI_SMOKE_MODEL="${WAZI_SMOKE_MODEL:-opencode/deepseek-v4.1-flash-free#high}"
 CALL_TIMEOUT="${WAZI_SMOKE_CALL_TIMEOUT:-180}"
+# RIFT (phase 1): a call that fails for a non-quota reason right after a
+# rotation is retried once after a settle; and the run stops after this many
+# failures in a row instead of grinding on for hours (phase-0 findings F2, F6).
+WAZI_SMOKE_TRANSIENT_RETRY_S="${WAZI_SMOKE_TRANSIENT_RETRY_S:-5}"
+WAZI_SMOKE_MAX_FAILS="${WAZI_SMOKE_MAX_FAILS:-3}"
 
 EGRESS_JSON="$HOME/.config/ai.wazicode.desktop/egress/egress.json"
 
@@ -69,35 +104,73 @@ except Exception:
 }
 
 # 0 = ok, 2 = free-limit, 3 = other failure.
-call_llm() {
-  local seq="$1"
+call_once() {
+  local seq="$1" attempt="$2"
   local out="$BASE_DIR/call_${seq}.out"
   local err="$BASE_DIR/call_${seq}.err"
+  local t0; t0="$(date +%s%3N)"
   timeout --signal=TERM --kill-after=30s "${CALL_TIMEOUT}s" \
     "$OC_BIN" run --auto --archived --model "$WAZI_SMOKE_MODEL" \
     "Reply with exactly SMOKE-${seq} and nothing else." \
     </dev/null >"$out" 2>"$err"
   local rc=$?
-  if grep -q "SMOKE-${seq}" "$out" 2>/dev/null && \
-     ! grep -qiE 'free usage limit|provider\.free-limit' "$out" 2>/dev/null; then
-    return 0
+  local verdict=3
+  if grep -q "SMOKE-${seq}" "$out" 2>/dev/null && ! rift_is_wall "$out"; then
+    verdict=0
+  elif rift_is_wall - <<< "$(cat "$out" "$err" 2>/dev/null)"; then
+    verdict=2
   fi
-  if { cat "$out" "$err" 2>/dev/null; } | grep -qiE 'free usage limit|provider\.free-limit'; then
-    return 2
+  rift_emit call "seq=$seq" "attempt=$attempt" "verdict=$([ "$verdict" -eq 0 ] && echo ok || ([ "$verdict" -eq 2 ] && echo wall || echo other))" "rc=$rc" "seconds=$(rift_ms_diff_s "$t0" "$(date +%s%3N)")" "rotations=$(egress_rotations)"
+  return "$verdict"
+}
+
+# One smoke call: ok on the first answer, the wall on a quota verdict, and one
+# retry of a non-quota failure (the engine can still be settling after a
+# rotation); the second such failure is final for this call.
+call_llm() {
+  local seq="$1" verdict=0
+  call_once "$seq" 1 || verdict=$?
+  if [ "$verdict" -eq 3 ]; then
+    printf 'call %3d: no answer for a non-quota reason; retrying once in %ss\n' "$seq" "$WAZI_SMOKE_TRANSIENT_RETRY_S"
+    rift_emit call.retry "seq=$seq" "reason=other" "settle_s=$WAZI_SMOKE_TRANSIENT_RETRY_S"
+    sleep "$WAZI_SMOKE_TRANSIENT_RETRY_S"
+    verdict=0; call_once "$seq" 2 || verdict=$?
+    if [ "$verdict" -eq 3 ]; then
+      echo "call_${seq} exited without its marker twice:" >&2
+      tail -3 "$BASE_DIR/call_${seq}.out" "$BASE_DIR/call_${seq}.err" 2>/dev/null | sed 's/^/  | /' >&2
+    fi
   fi
-  echo "call_${seq} exited ${rc} without its marker:" >&2
-  tail -3 "$out" "$err" 2>/dev/null | sed 's/^/  | /' >&2
-  return 3
+  return "$verdict"
 }
 
 heal_via_app() {
   bash "$SCRIPT_DIR/start_wazi_app.sh" heal 2>&1
 }
 
+egress_transport() { python3 -c '
+import json, sys
+try:
+    with open(sys.argv[1]) as handle:
+        print((json.load(handle).get("active") or {}).get("transport") or "direct")
+except Exception:
+    print("-")
+' "$EGRESS_JSON" 2>/dev/null || echo "-"; }
+egress_exit_ip() { python3 -c '
+import json, sys
+try:
+    with open(sys.argv[1]) as handle:
+        print((json.load(handle).get("active") or {}).get("ip") or "-")
+except Exception:
+    print("-")
+' "$EGRESS_JSON" 2>/dev/null || echo "-"; }
+
 echo "=== Wazi quota smoke: ${WAZI_SMOKE_CALLS} attached calls on ${WAZI_SMOKE_MODEL} ==="
 ROTS_START="$(egress_rotations)"
 OK=0; HEALED=0; FAILED=0
+CONSEC_FAILS=0
+STOPPED_REASON=""
 START_TS="$(date +%s)"
+rift_emit run.begin "calls=$WAZI_SMOKE_CALLS" "model=$WAZI_SMOKE_MODEL" "rotations=$ROTS_START" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)"
 
 seq=1
 while [ "$seq" -le "$WAZI_SMOKE_CALLS" ]; do
@@ -110,6 +183,7 @@ while [ "$seq" -le "$WAZI_SMOKE_CALLS" ]; do
   fi
   if [ "$verdict" -eq 2 ]; then
     printf 'call %3d/%d: free-tier window hit — app self-heal engaged\n' "$seq" "$WAZI_SMOKE_CALLS"
+    rift_emit wall.hit "seq=$seq" "rotations=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)"
     if heal_via_app; then
       # Retry the SAME call after the heal (fresh exit re-bound).
       verdict=0; call_llm "$seq" || verdict=$?
@@ -122,9 +196,17 @@ while [ "$seq" -le "$WAZI_SMOKE_CALLS" ]; do
     fi
   fi
   FAILED=$((FAILED+1))
+  CONSEC_FAILS=$((CONSEC_FAILS+1))
   printf 'call %3d/%d: FAILED (verdict=%d)\n' "$seq" "$WAZI_SMOKE_CALLS" "$verdict"
+  rift_emit call.failed "seq=$seq" "verdict=$verdict" "consecutive_fails=$CONSEC_FAILS"
   seq=$((seq+1))
+  if [ "$CONSEC_FAILS" -ge "$WAZI_SMOKE_MAX_FAILS" ]; then
+    STOPPED_REASON="${WAZI_SMOKE_MAX_FAILS} failures in a row (WAZI_SMOKE_MAX_FAILS)"
+    rift_emit run.stopped "reason=$STOPPED_REASON" "at_call=$seq"
+    break
+  fi
 done
+CONSEC_FAILS=0
 
 ROTS_END="$(egress_rotations)"
 ELAPSED=$(( $(date +%s) - START_TS ))
@@ -136,11 +218,18 @@ ELAPSED=$(( $(date +%s) - START_TS ))
   echo "app_rotations_during_run: ${ROTS_START} -> ${ROTS_END}"
   echo "exit_ips_seen: $(egress_exits)"
   echo "elapsed_s: ${ELAPSED}"
+  echo "events_file: $RIFT_EVENTS_FILE"
+  if [ -n "$STOPPED_REASON" ]; then
+    echo "stopped_early: yes — $STOPPED_REASON; $((seq-1)) of ${WAZI_SMOKE_CALLS} calls attempted"
+  else
+    echo "stopped_early: no"
+  fi
   if [ "$FAILED" -eq 0 ]; then
     echo "VERDICT: PASS — every call answered; quota never stopped the workload."
   else
     echo "VERDICT: FAIL — ${FAILED} call(s) failed even after app self-healing."
   fi
+  rift_emit run.summary "ok=$OK" "healed=$HEALED" "failed=$FAILED" "attempted=$((seq-1))" "calls=$WAZI_SMOKE_CALLS" "rotations_start=$ROTS_START" "rotations_end=$ROTS_END" "elapsed_s=$ELAPSED" "stopped=$([ -n "$STOPPED_REASON" ] && echo yes || echo no)"
 } | tee "$BASE_DIR/summary.txt"
 
 [ "$FAILED" -eq 0 ]
