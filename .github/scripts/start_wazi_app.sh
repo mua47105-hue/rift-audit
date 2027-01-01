@@ -36,7 +36,9 @@ set -uo pipefail
 #      Path overrides for tests: EGRESS_JSON, OC_BIN, WAZI_APP_BIN, WAZI_STAGE_DIR,
 #      WAZI_APP_LOG, RIFT_APP_PIDFILE / RIFT_APP_PROCESS_RE (how the app process
 #      is found), RIFT_GATEWAY_PROBE=0 (skip the gateway probe),
-#      RIFT_GATEWAY_PROBE_URL, RIFT_HEAL_LOCK (the lock file),
+#      RIFT_GATEWAY_PROBE_URL, RIFT_GATEWAY_ENGINE_URL (hosts the engine itself
+#      needs, checked through the same proxy; default: opencode.ai for an
+#      opencode/ model, nothing otherwise), RIFT_HEAL_LOCK (the lock file),
 #      RIFT_EVENTS_FILE (docs/events.md names the default).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -55,13 +57,25 @@ WAZI_ROTATION_WAIT_S="$(rift_int "${WAZI_ROTATION_WAIT_S:-}" 600)"
 WAZI_ROTATION_POLL_S="$(rift_int "${WAZI_ROTATION_POLL_S:-}" 1)"
 WAZI_SERVICE_WAIT_S="$(rift_int "${WAZI_SERVICE_WAIT_S:-}" 240)"
 # Another process's heal may be bouncing the shared engine. Wait this long for
-# it instead of starting a second bounce that would undo the first.
-WAZI_HEAL_LOCK_WAIT_S="$(rift_int "${WAZI_HEAL_LOCK_WAIT_S:-}" 900)"
+# it instead of starting a second bounce that would undo the first. The
+# default is a whole heal at its slowest: every pass at its full rotation
+# wait, service wait and probe timeout. A heal that long is legitimate (live:
+# 1102 s), and a waiter that gave up at 900 s retried into the middle of the
+# bounces it was waiting out.
+WAZI_HEAL_LOCK_WAIT_S="$(rift_int "${WAZI_HEAL_LOCK_WAIT_S:-}" $(( WAZI_HEAL_PASSES * (WAZI_ROTATION_WAIT_S + WAZI_SERVICE_WAIT_S + 120) + 120 )))"
 WAZI_SERVICE_POLL_S="$(rift_int "${WAZI_SERVICE_POLL_S:-}" 5)"
 # The probe asks the workload's own model when the caller names it
 # (WAZI_WORKLOAD_MODEL): a probe that passes on another variant proves nothing
 # about the one that hit the wall.
 WAZI_PROBE_MODEL="${WAZI_PROBE_MODEL:-${WAZI_WORKLOAD_MODEL:-opencode/deepseek-v4.1-flash-free}}"
+# The gateway's tunnel probe must also ask a host the engine itself needs.
+# The generic probe (a CDN trace) answered 200 while every request to the
+# model's host was refused with 502 for eight minutes after a bounce (live,
+# run 4): the engine then hung for 90-120 s per call and printed nothing.
+# For OpenCode's own provider that host is opencode.ai. With another provider,
+# name its host(s) in RIFT_GATEWAY_ENGINE_URL (space separated) to have them
+# checked as well; an empty value skips the check.
+RIFT_GATEWAY_ENGINE_URL="${RIFT_GATEWAY_ENGINE_URL-$( [ "${WAZI_PROBE_MODEL#opencode/}" != "$WAZI_PROBE_MODEL" ] && echo "https://opencode.ai/" || echo "" )}"
 # The exit IP that hit the wall, captured by the caller BEFORE the call that
 # hit it. When the active exit already differs when the wait begins, the
 # rotation is already done and the wait is skipped.
@@ -126,19 +140,31 @@ service_alive() {
 RIFT_GATEWAY_STATUS=""; RIFT_GATEWAY_CODE=""
 
 rift_gateway_check() {
-  RIFT_GATEWAY_STATUS="ok"; RIFT_GATEWAY_CODE=""
+  RIFT_GATEWAY_STATUS="ok"; RIFT_GATEWAY_CODE=""; RIFT_GATEWAY_FAILED_URL=""
   if [ "${RIFT_GATEWAY_PROBE:-1}" = "0" ]; then
     RIFT_GATEWAY_STATUS="skipped"
     return 0
   fi
   egress_routing_on || { RIFT_GATEWAY_STATUS="routing_off"; return 0; }
-  local port
+  local port url code urls=()
   port="$(egress_gateway_port)"
   port="${port:-13430}"
   RIFT_GATEWAY_CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
     -x "http://127.0.0.1:${port}" \
     "${RIFT_GATEWAY_PROBE_URL:-https://www.cloudflare.com/cdn-cgi/trace}" 2>/dev/null)"
   [ "$RIFT_GATEWAY_CODE" = "200" ] || RIFT_GATEWAY_STATUS="unhealthy"
+  # ...and the engine's own host through the same proxy. Any answer at all
+  # (2xx, 3xx) means the tunnel opened; 000 means it was refused.
+  if [ "$RIFT_GATEWAY_STATUS" = ok ] && [ -n "${RIFT_GATEWAY_ENGINE_URL:-}" ]; then
+    read -ra urls <<<"$RIFT_GATEWAY_ENGINE_URL"
+    for url in "${urls[@]}"; do
+      code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -x "http://127.0.0.1:${port}" "$url" 2>/dev/null)"
+      case "$code" in
+        2??|3??) continue ;;
+      esac
+      RIFT_GATEWAY_STATUS="unhealthy"; RIFT_GATEWAY_CODE="$code"; RIFT_GATEWAY_FAILED_URL="$url"
+    done
+  fi
 }
 
 rift_gateway_note() {
@@ -146,7 +172,7 @@ rift_gateway_note() {
     ok) echo " egress gateway verified (http_code 200)" ;;
     skipped) echo " egress gateway probe skipped (RIFT_GATEWAY_PROBE=0)" ;;
     routing_off) echo " egress routing is off; gateway probe not needed" ;;
-    unhealthy) echo " egress gateway refused the tunnel probe (http_code ${RIFT_GATEWAY_CODE:-000})" ;;
+    unhealthy) echo " egress gateway refused the tunnel probe (http_code ${RIFT_GATEWAY_CODE:-000})${RIFT_GATEWAY_FAILED_URL:+ for ${RIFT_GATEWAY_FAILED_URL}}" ;;
     *) echo "" ;;
   esac
 }
@@ -478,10 +504,16 @@ do_heal() {
   # failed with the wall verdict, and this caller's problem is the wall too.
   # A heal that failed for another reason, or a caller who wants a bounce
   # after a non-quota failure, must still run its own.
+  # ...and only while the exit is still the one this caller burned: a
+  # rotation since that failure means an exit nobody has probed yet, worth
+  # a pass of our own.
+  local failed_verdict; failed_verdict="$(rift_last_event_value heal.failed verdict)"
+  local active_at_entry; active_at_entry="$(egress_exit_ip)"
   if [ -n "$failed_after" ] && [ "$failed_after" -ge "$requested_ms" ] \
-     && [ "${WAZI_HEAL_CAUSE:-wall}" = "wall" ] && [ "$(rift_last_event_value heal.failed verdict)" = "wall" ]; then
+     && [ "${WAZI_HEAL_CAUSE:-wall}" = "wall" ] && [ "$failed_verdict" = "wall" ] \
+     && { [ -z "${WAZI_BURNED_EXIT_IP:-}" ] || [ "$active_at_entry" = "$WAZI_BURNED_EXIT_IP" ]; }; then
     log "another heal failed after this one was asked for; not repeating it."
-    emit_event heal.not_repeated "waited_ms:=$(( $(date +%s%3N) - requested_ms ))" "pid:=$$"
+    emit_event heal.not_repeated "waited_ms:=$(( $(date +%s%3N) - requested_ms ))" "verdict=$failed_verdict" "pid:=$$"
     return 1
   fi
   app_running || { log "app is not running; starting it."; do_start; return $?; }

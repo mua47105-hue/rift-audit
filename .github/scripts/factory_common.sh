@@ -183,6 +183,17 @@ rift_turn_slot_acquire() {
   # live: the same three of eight workers won every slot for minutes).
   [ "${RIFT_TURN_SLOT_HELD:-0}" -eq 1 ] && sleep 2
   mkdir -p "$dir" 2>/dev/null || return 0
+  # When not one slot file can be opened (the directory is not writable, a
+  # slot path is a directory): say so once and run without the limit, instead
+  # of waiting forever for a slot nobody can take.
+  local usable=0
+  for i in $(seq 1 "$n"); do
+    if ( exec 8>"$dir/slot.$i" ) 2>/dev/null; then usable=1; break; fi
+  done
+  if [ "$usable" -eq 0 ]; then
+    printf '[rift] cannot open a turn slot in %s; running without the turn limit\n' "$dir" >&2
+    return 0
+  fi
   while :; do
     for i in $(seq 1 "$n"); do
       exec 8>"$dir/slot.$i" 2>/dev/null || continue
@@ -194,6 +205,54 @@ rift_turn_slot_acquire() {
   done
 }
 rift_turn_slot_release() { exec 8>&- 2>/dev/null; RIFT_TURN_SLOT=0; }
+
+# rift_no_quota_since <ms> -> exit 0 when the events say that no exit has
+#   free quota, as far as a heal that began at <ms> could learn it: since then
+#   a heal of this engine ended on the wall's verdict (its own, or the one a
+#   waiter did not repeat); or ended for another reason while the app's own
+#   exit search had found no healthy exit (the heal's wait saw that and wrote
+#   rotation.stalled, or the app's log says so now). Only what was written
+#   since <ms> counts: the events file is shared, and a failure from an
+#   earlier run or an earlier window must not put a turn to sleep for an hour.
+#   (Live, run 4: after a bounce the proxy refused every tunnel for the
+#   model's host for eight minutes; the probes printed nothing, and the
+#   heal's verdict was "other". The app's own search had found nothing
+#   either. Bouncing again could not help; waiting for the window could.)
+rift_no_quota_since() {
+  local since="${1:-0}" learned
+  learned="$(python3 -I - "${RIFT_EVENTS_FILE:-${RIFT_RUN_DIR:-/tmp/wazi-smoke}/events.jsonl}" "$since" <<'EOF_PY'
+import json
+import sys
+
+newest, verdict, stalled = 0, None, False
+try:
+    with open(sys.argv[1], encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            if '"heal.failed"' not in line and '"heal.not_repeated"' not in line and '"rotation.stalled"' not in line:
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(event, dict) or not isinstance(event.get("ts"), int) or event["ts"] < int(sys.argv[2]):
+                continue
+            if event.get("event") == "rotation.stalled":
+                stalled = stalled or event.get("reason") == "app_search_unhealthy"
+            elif event["ts"] >= newest:
+                newest, verdict = event["ts"], str(event.get("verdict", ""))
+except (OSError, ValueError):
+    pass
+if verdict == "wall":
+    print("wall")
+elif verdict:
+    print("failed" + ("+stalled" if stalled else ""))
+EOF_PY
+  )"
+  [ -n "$learned" ] || return 1
+  [ "$learned" = wall ] && return 0
+  case "$learned" in *+stalled) return 0 ;; esac
+  rift_app_search_unhealthy
+}
 
 # rift_bounce_overlapped <attempt_start_ms> [own_heal_ms] -> exit 0 when the
 #   engine was bounced under the attempt that started at that moment by

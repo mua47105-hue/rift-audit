@@ -22,6 +22,17 @@ OUT="${3:-/tmp/rift-soak/run-$(date +%H%M%S)}"
 MODEL="${4:-opencode/deepseek-v4.1-flash-free#high}"
 mkdir -p "$OUT"
 ROOT="$(git rev-parse --show-toplevel)" || exit 2
+# The workers run a snapshot of the committed scripts, not this working tree.
+# bash reads a script as it runs: editing a runner while a soak is in flight
+# changes what it executes once its loop ends (live, run 4: a worker answered
+# all six turns and then died before its summary on a half-read line).
+CODE="$OUT/code"
+rm -rf "$CODE"; mkdir -p "$CODE"
+git archive HEAD .github scripts | tar -x -C "$CODE" || { echo "soak: cannot snapshot HEAD" >&2; exit 2; }
+CODE_SHA="$(git rev-parse --short HEAD)"
+if [ -n "$(git status --porcelain -- .github scripts)" ]; then
+  echo "soak: WARNING: uncommitted changes under .github/ or scripts/ are NOT what runs; the soak runs commit ${CODE_SHA}" | tee -a "$OUT/soak.log"
+fi
 EVENTS="$OUT/events.jsonl"
 : > "$EVENTS"
 
@@ -38,14 +49,14 @@ TASKS=(
   "a dice-rolling expression parser supporting NdM, addition and simple repetition"
 )
 
-echo "soak: ${WORKERS} workers x ${TURNS} turns on ${MODEL}; evidence in ${OUT}" | tee "$OUT/soak.log"
+echo "soak: ${WORKERS} workers x ${TURNS} turns on ${MODEL}; code at commit ${CODE_SHA} (snapshot: ${CODE}); evidence in ${OUT}" | tee "$OUT/soak.log"
 START="$(date +%s)"
 PIDS=()
 for i in $(seq 1 "$WORKERS"); do
   task="${TASKS[$(( (i - 1) % ${#TASKS[@]} ))]}"
   dir="soak/w${i}"
   (
-    cd "$ROOT" || exit 2
+    cd "$CODE" || exit 2
     TASK_PROMPT="Work only inside the directory ${dir}/ (create it). Build ${task}, as a Python 3 module plus unit tests that run with: python3 -m unittest discover -s ${dir} -p 'test_*.py'. Keep a short README.md in that directory. Do not create or modify any file outside ${dir}/." \
     TASK_TURNS="$TURNS" TASK_MODEL="$MODEL" TASK_HEAL_RETRIES=3 \
     TASK_ARTIFACT_DIR="$OUT/w${i}" \

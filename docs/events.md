@@ -68,7 +68,7 @@ only.
 | `heal.lock_timeout` | another heal ran longer than `WAZI_HEAL_LOCK_WAIT_S`; this one gave up without bouncing | `waited_s` |
 | `heal.coalesced` | a heal started by another process finished after this one was asked for: probe only, no second bounce | `waited_ms` |
 | `heal.coalesced_probe_failed` | that probe did not pass; the healer continues with its own passes | `verdict` |
-| `heal.not_repeated` | a heal started by another process failed while this one waited for the lock: the same exits would give the same result, so this healer fails too without bouncing | `waited_ms` |
+| `heal.not_repeated` | a heal started by another process failed on the wall while this one waited for the lock, and the exit is still the one this caller burned: the same exits would give the same result, so this healer fails too without bouncing | `waited_ms`, `verdict` (the failed heal's) |
 | `heal.coalesced_declined` | that other heal ended on the exit this caller burned, so its one-call probe is not believed; this healer waits for a new rotation instead | `exit_ip`, `burned_ip` |
 | `rotation.wait.begin` | the heal starts waiting for a new rotation | `baseline_count`, `wait_s`, and when known `baseline_last`, `burned_ip`, `exit_ip` |
 | `rotation.already_done` | the exit already differs from the burned one: no wait | `baseline_count`, `burned_ip`, `exit_ip` |

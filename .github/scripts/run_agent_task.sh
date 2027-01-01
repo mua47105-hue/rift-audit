@@ -58,7 +58,7 @@ set -uo pipefail
 #   (rift_patterns.sh); a content-filter refusal is final. JSON events go to
 #   the file rift_events.sh names (docs/events.md).
 
-ROOT="$(git rev-parse --show-toplevel)" || exit 2
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT" || exit 2
 source .github/scripts/factory_common.sh
 
@@ -107,23 +107,29 @@ ERROR_LOG="$TASK_ARTIFACT_DIR/opencode-stderr.log"
 # Classify THIS attempt's output only. A turn's logs accumulate every attempt,
 # so an earlier attempt's wall text would otherwise mask a later transient
 # (exactly the F2 case: wall, heal, then ERR_PROXY_TUNNEL on the retry).
-# turn_attempt_has_text <byte_offset> -> exit 0 when this attempt's slice of the
-# turn's event log holds a text event (the engine's answer).
-turn_attempt_has_text() {
+# turn_attempt_has_output <byte_offset> -> exit 0 when this attempt's slice of the
+# turn's event log holds an answer or any work: a text event, or a tool call.
+# Every one of 44 real turns that succeeded carried a text event; a run that
+# ends with neither text nor a tool call has produced nothing.
+turn_attempt_has_output() {
   python3 -I - "$turn_event_log" "$1" <<'PY' 2>/dev/null
 import json
 import sys
 try:
-    with open(sys.argv[1], encoding="utf-8") as handle:
+    with open(sys.argv[1], encoding="utf-8", errors="replace") as handle:
         handle.seek(int(sys.argv[2]))
         for line in handle:
             try:
                 event = json.loads(line)
             except ValueError:
                 continue
-            if isinstance(event, dict) and event.get("type") == "text" and str(event.get("text", "")).strip():
+            if not isinstance(event, dict):
+                continue
+            if event.get("type") == "tool_use":
                 sys.exit(0)
-            part = event.get("part") if isinstance(event, dict) else None
+            if event.get("type") == "text" and str(event.get("text", "")).strip():
+                sys.exit(0)
+            part = event.get("part")
             if isinstance(part, dict) and part.get("type") == "text" and str(part.get("text", "")).strip():
                 sys.exit(0)
 except (OSError, ValueError):
@@ -135,7 +141,39 @@ PY
 # $1 = byte offset in the event log before the attempt, $2 = same for stderr.
 # Prints free_limit | filtered | other (the attempt's own output only).
 turn_classify_attempt() {
-  local event_offset="$1" error_offset="$2" scratch="$TASK_ARTIFACT_DIR/.classify.$$"
+  local event_offset="$1" error_offset="$2" scratch="$TASK_ARTIFACT_DIR/.classify.$$" last_error
+  # The engine's last error event of the attempt decides when there is one: a
+  # tool's output (a path such as src/moderation/, or a quoted pattern table)
+  # must not turn a free-limit error into a final "content-filter refusal".
+  # Without a deciding error the whole attempt is classified as before.
+  last_error="$(python3 -I - "$turn_event_log" "$event_offset" <<'PY' 2>/dev/null
+import json
+import sys
+
+last = None
+try:
+    with open(sys.argv[1], encoding="utf-8", errors="replace") as handle:
+        handle.seek(int(sys.argv[2]))
+        for line in handle:
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(event, dict) and event.get("type") == "error":
+                error = event.get("error")
+                last = error if isinstance(error, str) else json.dumps(error)
+except (OSError, ValueError):
+    pass
+if last is not None:
+    print(last)
+PY
+)"
+  if [ -n "$last_error" ]; then
+    case "$(printf '%s' "$last_error" | rift_classify_text -)" in
+      filtered) echo filtered; return 0 ;;
+      wall) echo free_limit; return 0 ;;
+    esac
+  fi
   {
     tail -c "+$((event_offset + 1))" "$turn_event_log" 2>/dev/null || true
     tail -c "+$((error_offset + 1))" "$turn_error_log" 2>/dev/null || true
@@ -225,6 +263,7 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
   max_attempts=$(( TASK_HEAL_RETRIES + 1 ))
   turn_ok=0 retried=0 last_verdict=other heal_time=0 runs=0 collateral_retried=0 pauses=0 fresh_exit=0
   burned_ips="" turn_healed=0      # the exits this turn hit the wall on; whether a heal rescued it
+  heal_start_ms=0
   STARTED=$((STARTED + 1))
 
   while [ "$attempt" -le "$max_attempts" ]; do
@@ -256,8 +295,8 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
     # Exit 0 is an answer only with an answer in it: every one of 44 real
     # turns that succeeded carried a text event; a run that ends without
     # one has produced nothing and is handled like any other failure.
-    if [ "$rc" -eq 0 ] && ! turn_attempt_has_text "$event_offset"; then
-      printf '[agent-task] turn %d/%d: the engine exited 0 without any text; treating it as a failure\n' "$turn" "$TASK_TURNS"
+    if [ "$rc" -eq 0 ] && ! turn_attempt_has_output "$event_offset"; then
+      printf '[agent-task] turn %d/%d: the engine exited 0 without any text or tool call; treating it as a failure\n' "$turn" "$TASK_TURNS"
       rc=3
     fi
     if [ "$rc" -eq 0 ]; then
@@ -291,13 +330,14 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
     if [ "$verdict" -eq 2 ]; then
       emit_event wall.hit "pid:=$$" "unit=turn" "seq:=$turn" "rotations=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)"
       wall_ms="$(date +%s%3N)"
-      burned_ips="$burned_ips $ip_before"
+      burned_ips="$burned_ips $ip_before"   # the exit the call used: the app rotates as a REACTION to the wall
       turn_healed=1
       printf '[agent-task] turn %d/%d: free-tier window hit — app self-heal engaged\n' \
         "$turn" "$TASK_TURNS"
       [ -z "$FIRST_HEAL_AT" ] && FIRST_HEAL_AT="turn ${turn}"
       heal_t0="$(date +%s)"
       fresh_exit=0 no_quota=0
+      heal_start_ms="$(date +%s%3N)"
       if WAZI_BURNED_EXIT_IP="$ip_before" factory_wazi_app_heal; then
         heal_time=$((heal_time + $(date +%s) - heal_t0))
         own_heal_ms="$(date +%s%3N)"
@@ -321,11 +361,15 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
         fi
       else
         heal_time=$((heal_time + $(date +%s) - heal_t0))
-        # The heal failed. That means "no exit has quota" only when its probes
-        # said so (verdict wall); a heal that failed for another reason says
-        # nothing about the exits, and pausing then would sleep for an hour on
-        # an engine that has quota.
-        [ "$(rift_last_event_value heal.failed verdict)" = "wall" ] && no_quota=1
+        [ "$heal_time" -ge 0 ] || heal_time=0   # a clock step back is not a negative duration
+        # The heal failed. That means "no exit has quota" only when a heal
+        # that ran during this call learned it: its probes said so (verdict
+        # wall), or it failed for another reason while the app's own search
+        # had found no healthy exit. A failure from before this call (another
+        # run's, an earlier window's) or a heal that failed while the app
+        # still had a healthy exit says nothing: pausing then would sleep for
+        # an hour on an engine that has quota.
+        if rift_no_quota_since "$heal_start_ms"; then no_quota=1; fi
       fi
       # No exit with quota left and the provider said when the window resets:
       # wait for that instead of bouncing in circles. The pause is free and
@@ -421,8 +465,8 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
     PREV_TAIL=""
     emit_event call.failed "pid:=$$" "unit=turn" "seq:=$turn" "verdict=$last_verdict" "consecutive_fails:=$CONSECUTIVE_FAILURES" \
       "attempts:=$runs"
-    printf '[agent-task] turn %d/%d: FAILED after %d attempts\n' \
-      "$turn" "$TASK_TURNS" "$max_attempts"
+    printf '[agent-task] turn %d/%d: FAILED after %d attempts (%d engine calls)\n' \
+      "$turn" "$TASK_TURNS" "$max_attempts" "$runs"
     tail -5 "$turn_error_log" 2>/dev/null | sed 's/^/  | /' >&2 || true
   fi
 

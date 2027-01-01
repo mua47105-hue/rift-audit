@@ -34,7 +34,7 @@ engine and the egress, and orchestrates around it.
 > failure is retried once), F3 ("healthy" requires the egress gateway to accept a tunnel, not
 > just the engine port), F4 (a 600 s rotation wait, skipped at once when the exit already
 > changed), F6 (a run stops after 3 *consecutive* failures; a success resets the count). F5 is
-> not addressed. **Proven:** the harness in `scripts/test_quota_heal.sh` (44 cases) against a
+> not addressed. **Proven:** the harness in `scripts/test_quota_heal.sh` (52 cases) against a
 > fake runtime, here and in this repository's CI on GitHub runners; the builder's 150/150
 > hammer receipt (4 heals); and on 2027-01-01 a real quota wall healed live in 70 s, where the
 > first WARP exit was itself out of quota and only a second pass recovered.

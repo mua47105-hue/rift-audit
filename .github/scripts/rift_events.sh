@@ -39,7 +39,7 @@ rift_emit() {
   for kv0 in "$@"; do
     case "$kv0" in ts:=*) ts="${kv0#ts:=}" ;; esac
   done
-  [[ "$ts" =~ ^[0-9]+$ ]] || ts="$(date +%s%3N)"
+  [[ "$ts" =~ ^[1-9][0-9]*$ ]] || ts="$(date +%s%3N)"   # a millisecond timestamp; "0" would not be one
   local json="{\"ts\":${ts},\"event\":\"${event}\""
   local kv k v
   for kv in "$@"; do
