@@ -82,7 +82,7 @@ The merge kept **your conventions** and put the audit's logic behind them:
 
 | Claim | How it was checked |
 |---|---|
-| Heal and load fixes | `scripts/test_quota_heal.sh`: 52 cases, real scripts on a fake runtime, no network; the strict verifier runs on every case's events. Each fix has a case that failed before it, and a case for what must *not* happen (the circuit breaker still trips; nothing pauses without a reset time, or after a heal that failed for another reason; an app that alternates between two burned exits does not make attempts free). |
+| Heal and load fixes | `scripts/test_quota_heal.sh`: 57 cases, real scripts on a fake runtime, no network; the strict verifier runs on every case's events. Each fix has a case that failed before it, and a case for what must *not* happen (the circuit breaker still trips; nothing pauses without a reset time, or after a heal that failed for another reason; an app that alternates between two burned exits does not make attempts free). |
 | Your tests still pass | `verify/test_heal.sh` against the upstream template (3 of 3 runs here; a reviewer who used a different reference script saw one failure in three, in scenario S2), `verify/test_patterns.sh` 26 cases, `scripts/test_events_evidence.py` 19, the Phase 0 checks unchanged |
 | Your receipt still verifies | `scripts/events_evidence.py` and `scripts/smoke_evidence.py` both PASS on `receipts/phase-1/sandbox/hammer` |
 | A real wall, healed | `docs/audit/heal-live-events.jsonl`: the first WARP exit burned too, second pass recovered, 70 s |
@@ -112,7 +112,7 @@ The merge kept **your conventions** and put the audit's logic behind them:
 ## Commands
 
 ```bash
-bash scripts/test_quota_heal.sh                            # 52 cases, about 9 minutes, no network
+bash scripts/test_quota_heal.sh                            # 57 cases, about 9 minutes, no network
 RIFT_CASE_ONLY="<words of a title>" bash scripts/test_quota_heal.sh   # one case in seconds
 UPSTREAM_START_SCRIPT=<template>/.github/scripts/start_wazi_app.sh bash verify/test_heal.sh
 python3 -m unittest discover -s rift/tests -t .            # phone link, 60 tests
