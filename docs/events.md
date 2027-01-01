@@ -31,28 +31,44 @@ only.
 | `egress.routing` | when `egress.json` reports routing on | `waited_s`, `transport`, `exit_ip` |
 | `gateway.ready` | when the loopback gateway carries traffic | `port`, `waited_s` |
 | `gateway.timeout` | when it does not within `WAZI_GATEWAY_WAIT_S` | `port`, `waited_s`, `last_code` |
-| `probe` | every probe, in start and in heal | `phase` (`start` or `heal`), `verdict` (`ok`, `wall`, `other`), `rc`, `seconds`, and on a failure `out_bytes` |
+| `probe` | every probe, in start and in heal | `phase` (`start` or `heal`), `verdict` (`ok`, `wall`, `other`), `rc`, `seconds`, `pass`, and on a failure `out_bytes` |
 | `start.ready` | start passed its probe | `pass`, `seconds`, `rotations`, `transport`, `exit_ip` |
 | `start.failed` | start used all its passes | `passes`, `seconds`, `transport`, `exit_ip` |
 | `rotation.observed` | `rotations[]` grew | `from`, `to`, `waited_s`, `transport`, `exit_ip` |
 | `rotation.timeout` | it did not within `WAZI_ROTATION_WAIT_S` | `waited_s`, `transport`, `exit_ip` |
 | `bounce.begin` | before the app is stopped | — |
 | `bounce.done` | after service and egress are back | `seconds` |
-| `heal.begin` | `heal` mode starts | `rotations`, `transport`, `exit_ip` |
-| `heal.verified` | a probe answered after the bounce | `probes`, `seconds`, `rotations`, `transport`, `exit_ip` |
-| `heal.failed` | the probe budget ran out, or the exit is burned | `probes`, `verdict`, `seconds`, `rotations`, `transport`, `exit_ip` |
-| `run.begin` | the smoke starts | `calls`, `model`, `rotations`, `transport`, `exit_ip` |
-| `call` | every smoke call | `seq`, `attempt`, `verdict` (`ok`, `wall`, `other`), `rc`, `seconds`, `rotations` |
+| `heal.begin` | `heal` mode starts, once the heal lock is held | `rotations`, `transport`, `exit_ip`, `pid` |
+| `heal.verified` | a probe answered | `probes`, `seconds`, `rotations`, `transport`, `exit_ip`, `pid`; `coalesced=true` when another process did the bounce |
+| `heal.failed` | every pass was used without a probe answering | `probes`, `verdict` (`ok`, `wall`, `other`), `passes`, `seconds`, `rotations`, `transport`, `exit_ip`, `pid` |
+| `run.begin` | the smoke or the agent runner starts | `calls`, `model`, `rotations`, `transport`, `exit_ip`; the runner adds `unit=turn` |
+| `call` | every call, in the smoke and in the agent runner | `seq`, `attempt`, `verdict` (`ok`, `wall`, `other`), `rc`, `seconds`, `rotations`; the runner adds `unit=turn` |
 | `call.retry` | a non-quota failure is retried once | `seq`, `reason`, `settle_s` |
-| `call.failed` | a call is given up | `seq`, `verdict`, `consecutive_fails` |
+| `call.failed` | a call is given up | `seq`, `verdict`, `consecutive_fails`, `attempts` |
 | `wall.hit` | a call met the free-tier wall | `seq`, `rotations`, `transport`, `exit_ip` |
-| `run.stopped` | the stop rule fired | `reason`, `at_call` |
+| `run.stopped` | the stop rule fired | `reason`, `at_call`, `consecutive_fails` |
 | `run.summary` | the smoke's summary was written | `ok`, `healed`, `failed`, `attempted`, `calls`, `rotations_start`, `rotations_end`, `elapsed_s`, `stopped` |
 | `doctor.begin` | `rift_doctor.sh` starts | `repair`, `probe` |
 | `doctor.check` | each doctor check | `check`, `status` (`ok`, `fail`, `skip`), `detail`, `repair` |
 | `doctor.repair` | the doctor re-staged the CLI | `what`, `from` |
 | `doctor.rechecked` | checks re-run after a repair | `checks` |
 | `doctor.summary` | the doctor is done | `failed`, `checks` |
+| `app.stop` | before the app is stopped | — |
+| `service.ready` | the engine port answers **and** the gateway has been dealt with | `waited_s`; `source=already_running` when no launch was needed |
+| `service.unhealthy` | the service did not become ready within `WAZI_SERVICE_WAIT_S` | `waited_s`, `reason` |
+| `gateway.unhealthy` | the engine port answers but the gateway refuses a tunnel | `http_code` (`000` = connection reset), `waited_s` |
+| `gateway.skipped` | the gateway probe was switched off, or routing is off | `reason` |
+| `bounce.failed` | a bounce did not bring the service back | `seconds`, `reason` (`launch` or `service`) |
+| `heal.pass` | one pass of the multi-pass heal begins | `pass`, `passes`, `rotations`, `exit_ip` |
+| `heal.bounce_failed` | the pass's bounce failed | `pass` |
+| `heal.probe_failed` | the pass's probe did not answer and was not the wall | `pass`, `verdict` |
+| `heal.lock_taken` | this healer holds the heal lock | `waited_s` (0 when nobody else was healing) |
+| `heal.lock_timeout` | another heal ran longer than `WAZI_HEAL_LOCK_WAIT_S`; this one gave up without bouncing | `waited_s` |
+| `heal.coalesced` | a heal started by another process finished after this one was asked for: probe only, no second bounce | `waited_ms` |
+| `heal.coalesced_probe_failed` | that probe did not pass; the healer continues with its own passes | `verdict` |
+| `rotation.wait.begin` | the heal starts waiting for a new rotation | `baseline_count`, `wait_s`, and when known `baseline_last`, `burned_ip`, `exit_ip` |
+| `rotation.already_done` | the exit already differs from the burned one: no wait | `baseline_count`, `burned_ip`, `exit_ip` |
+| `rotation.detected` | the app's own watchdog rotated while a call or turn was running | `source`, `seq`, `attempt`, `count_before`, `count_after`, `exit_ip`, `transport` |
 
 ## Reading a heal back
 
@@ -69,3 +85,35 @@ object with an integer `ts` and a known `event`, that the fields of each event
 match this table, that no event carries a credential-like value, and that each
 heal's ending event agrees with the probes between its bounds. It exits 0 when
 the file is complete and 1 otherwise, and prints the heal durations it found.
+
+## Heal in detail
+
+A heal is up to `WAZI_HEAL_PASSES` (3) passes. Each pass waits for a new
+rotation (skipped at once when the exit already differs from the burned one,
+`rotation.already_done`), bounces the app (`bounce.begin`, `app.stop`,
+`app.launch`, `service.alive`, `gateway.ready` or `gateway.unhealthy` until
+the gateway accepts a tunnel, `service.ready`, `bounce.done`) and probes once
+(`probe` with `phase=heal`). A probe that answers ends the heal
+(`heal.verified`). A probe that reports the wall (`verdict=wall`) means the
+new exit is burned too: the next pass waits for the next rotation. A probe
+that fails for any other reason goes to the next pass after a short settle.
+
+`heal.verified.probes` counts the probes; on the first WARP exit being burned
+too, a real heal on 2027-01-01 needed 2 probes and 2 bounces (70 s).
+
+## Several runners on one machine
+
+Every runner shares the one engine, so a bounce affects all of them. A heal
+therefore holds a cross-process lock (`RIFT_HEAL_LOCK`, default
+`/tmp/rift-heal.lock`) from before `heal.begin` until the script exits. A
+second healer that asks while the lock is taken waits for it
+(`heal.lock_taken.waited_s` says how long) and then checks whether a
+`heal.verified` was written after it asked. If so it probes instead of
+bouncing again (`heal.coalesced`, then `heal.verified` with
+`coalesced=true`); the shared engine is bounced once per wall, not once per
+runner. A healer that waits longer than `WAZI_HEAL_LOCK_WAIT_S` (900 s) gives
+up with `heal.lock_timeout` and bounces nothing.
+
+When several runners write to one events file, their events interleave;
+heal events never do, because of the lock. `pid` on the heal events says
+which process each heal was.

@@ -36,7 +36,8 @@ set -uo pipefail
 #      Path overrides for tests: EGRESS_JSON, OC_BIN, WAZI_APP_BIN, WAZI_STAGE_DIR,
 #      WAZI_APP_LOG, RIFT_APP_PIDFILE / RIFT_APP_PROCESS_RE (how the app process
 #      is found), RIFT_GATEWAY_PROBE=0 (skip the gateway probe),
-#      RIFT_GATEWAY_PROBE_URL, RIFT_EVENTS_FILE.
+#      RIFT_GATEWAY_PROBE_URL, RIFT_HEAL_LOCK (the lock file),
+#      RIFT_EVENTS_FILE (docs/events.md names the default).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=factory_common.sh
@@ -53,8 +54,14 @@ WAZI_HEAL_RETRY_DELAY_S="$(rift_int "${WAZI_HEAL_RETRY_DELAY_S:-}" 5)"
 WAZI_ROTATION_WAIT_S="$(rift_int "${WAZI_ROTATION_WAIT_S:-}" 600)"
 WAZI_ROTATION_POLL_S="$(rift_int "${WAZI_ROTATION_POLL_S:-}" 1)"
 WAZI_SERVICE_WAIT_S="$(rift_int "${WAZI_SERVICE_WAIT_S:-}" 240)"
+# Another process's heal may be bouncing the shared engine. Wait this long for
+# it instead of starting a second bounce that would undo the first.
+WAZI_HEAL_LOCK_WAIT_S="$(rift_int "${WAZI_HEAL_LOCK_WAIT_S:-}" 900)"
 WAZI_SERVICE_POLL_S="$(rift_int "${WAZI_SERVICE_POLL_S:-}" 5)"
-WAZI_PROBE_MODEL="${WAZI_PROBE_MODEL:-opencode/deepseek-v4.1-flash-free}"
+# The probe asks the workload's own model when the caller names it
+# (WAZI_WORKLOAD_MODEL): a probe that passes on another variant proves nothing
+# about the one that hit the wall.
+WAZI_PROBE_MODEL="${WAZI_PROBE_MODEL:-${WAZI_WORKLOAD_MODEL:-opencode/deepseek-v4.1-flash-free}}"
 # The exit IP that hit the wall, captured by the caller BEFORE the call that
 # hit it. When the active exit already differs when the wait begins, the
 # rotation is already done and the wait is skipped.
@@ -142,6 +149,56 @@ rift_gateway_note() {
     unhealthy) echo " egress gateway refused the tunnel probe (http_code ${RIFT_GATEWAY_CODE:-000})" ;;
     *) echo "" ;;
   esac
+}
+
+# --- one heal at a time ---------------------------------------------------------
+# rift_heal_lock -> exit 0 with the cross-process heal lock held on fd 9 for the
+#   rest of this script (released when it exits, however it exits). The engine
+#   is shared by every runner on the machine, so two heals at once means two
+#   bounces, and the second one undoes the first. A second healer waits up to
+#   WAZI_HEAL_LOCK_WAIT_S for the first and then only probes (see do_heal).
+rift_heal_lock() {
+  local waited=0
+  exec 9>"${RIFT_HEAL_LOCK:-/tmp/rift-heal.lock}" || return 1
+  while ! flock -n 9 2>/dev/null; do
+    if [ "$waited" -ge "$WAZI_HEAL_LOCK_WAIT_S" ]; then
+      log "::warning:: another heal has been running for ${waited}s; not starting a second one."
+      emit_event heal.lock_timeout "waited_s:=$waited"
+      return 1
+    fi
+    [ "$waited" -eq 0 ] && log "another heal is in progress; waiting for it instead of bouncing again."
+    sleep 1
+    waited=$((waited + 1))
+  done
+  [ "$waited" -gt 0 ] && log "the other heal finished after ${waited}s."
+  emit_event heal.lock_taken "waited_s:=$waited" "pid:=$$"
+  return 0
+}
+
+# rift_last_heal_verified_ms -> the ts (ms) of the newest heal.verified in the
+#   events file, or nothing. Tells a healer that waited for the lock whether the
+#   heal it waited for succeeded after this one was asked for.
+rift_last_heal_verified_ms() {
+  python3 - "${RIFT_EVENTS_FILE:-${RIFT_RUN_DIR:-/tmp/wazi-smoke}/events.jsonl}" <<'PY' 2>/dev/null
+import json
+import sys
+
+newest = None
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        for line in handle:
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(event, dict) and event.get("event") == "heal.verified" and isinstance(event.get("ts"), int):
+                newest = max(newest or 0, event["ts"])
+except OSError:
+    pass
+if newest is not None:
+    print(newest)
+PY
+  return 0
 }
 
 # --- waits -------------------------------------------------------------------
@@ -275,7 +332,7 @@ ensure_xvfb() {
     log "::error:: Xvfb is required to run the app headlessly and could not be installed."
     return 1
   }
-  setsid -f Xvfb "$WAZI_DISPLAY" -screen 0 1280x900x24 >/dev/null 2>&1
+  setsid -f Xvfb "$WAZI_DISPLAY" -screen 0 1280x900x24 >/dev/null 2>&1 9>&-
   sleep 2
   xvfb_running
 }
@@ -292,8 +349,10 @@ launch_app() {
   install -m 0755 "$APP_CLI" "$STAGE_DIR/opencode-cli" 2>/dev/null || true
   # A pidfile left by an earlier app must never make a dead app look running.
   [ -z "$RIFT_APP_PIDFILE" ] || rm -f "$RIFT_APP_PIDFILE"
+  # 9>&- : the app must not inherit the heal lock's descriptor (fd 9), or it
+  # would hold the lock for as long as it runs and every later heal would wait.
   DISPLAY="$WAZI_DISPLAY" ELECTRON_DISABLE_SECURITY_WARNINGS=1 \
-    setsid -f "$APP_BIN" --no-sandbox --disable-gpu-sandbox >"$APP_LOG" 2>&1
+    setsid -f "$APP_BIN" --no-sandbox --disable-gpu-sandbox >"$APP_LOG" 2>&1 9>&-
   log "app launched on display ${WAZI_DISPLAY} (log: ${APP_LOG})."
   emit_event app.launch "display=$WAZI_DISPLAY"
 }
@@ -365,7 +424,7 @@ probe_engine() {
     tail -5 "$out" "$err" 2>/dev/null | sed 's/^/  | /' >&2
   fi
   emit_event probe "phase=$phase" "pass:=$pass" "verdict=$verdict" "rc:=$rc" \
-    "seconds=$(rift_ms_diff_s "$t0" "$(date +%s%3N)")"
+    "seconds=$(rift_ms_diff_s "$t0" "$(date +%s%3N)")" ${other:+out_bytes:=$(wc -c <"$out" 2>/dev/null || echo 0)}
   rm -f "$out" "$err"
   return "$other"
 }
@@ -377,7 +436,16 @@ do_start() {
   emit_event start.begin "passes:=$WAZI_START_PASSES"
   if app_running && service_alive; then
     log "app already running; verifying egress and engine."
-    emit_event service.ready "source=already_running"
+    rift_gateway_check
+    case "$RIFT_GATEWAY_STATUS" in
+      ok|skipped|routing_off)
+        emit_event gateway.ready "port:=$(egress_gateway_port)" "waited_s:=0" "http_code:=$RIFT_GATEWAY_CODE"
+        emit_event service.ready "source=already_running" ;;
+      *)
+        # The engine answers but its gateway does not: that is not a usable
+        # engine, so wait for the gateway as a fresh launch would.
+        wait_for_service || return 1 ;;
+    esac
   else
     stop_app
     launch_app || return 1
@@ -416,14 +484,32 @@ do_start() {
 # the common signature). It now works like do_start: bounce -> probe, up to
 # WAZI_HEAL_PASSES passes, and returns 1 only after the last one.
 do_heal() {
+  local requested_ms; requested_ms="$(date +%s%3N)"
+  rift_heal_lock || return 1
   app_running || { log "app is not running; starting it."; do_start; return $?; }
   local pass=1 verdict=0 probes=0 last_verdict=other baseline baseline_last pass_ip
   local t0; t0="$(date +%s%3N)"
-  emit_event heal.begin "rotations=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)"
+  emit_event heal.begin "rotations=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)" "pid:=$$"
+  # While this healer waited for the lock, another process may have finished a
+  # heal of the same shared engine. Then the bounce is done: probe, and bounce
+  # only if the probe says the engine is still not usable.
+  local healed_after; healed_after="$(rift_last_heal_verified_ms)"
+  if [ -n "$healed_after" ] && [ "$healed_after" -ge "$requested_ms" ]; then
+    log "a heal started by another process finished after this one was asked for; probing instead of bouncing again."
+    emit_event heal.coalesced "waited_ms:=$(( $(date +%s%3N) - requested_ms ))" "pid:=$$"
+    verdict=0; probe_engine heal 1 || verdict=$?
+    if [ "$verdict" -eq 0 ]; then
+      log "heal verified by probe alone (the other process did the bounce); $(egress_summary)"
+      emit_event heal.verified "probes:=1" "coalesced:=true" "pid:=$$" "seconds=$(rift_ms_diff_s "$t0" "$(date +%s%3N)")" "rotations=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)"
+      return 0
+    fi
+    emit_event heal.coalesced_probe_failed "verdict=$([ "$verdict" -eq 2 ] && echo wall || echo other)" "pid:=$$"
+    pass=2   # that probe was the first pass; the loop starts after it
+  fi
   while [ "$pass" -le "$WAZI_HEAL_PASSES" ]; do
     # Baseline for THIS pass, taken before anything else happens in it.
     baseline="$(egress_rotations)"; baseline_last="$(egress_last_rotation)"; pass_ip="$(egress_exit_ip)"
-    emit_event heal.pass "pass:=$pass" "passes:=$WAZI_HEAL_PASSES" "rotations:=$baseline" "exit_ip=$pass_ip"
+    emit_event heal.pass "pass:=$pass" "passes:=$WAZI_HEAL_PASSES" "rotations:=$baseline" "exit_ip=$pass_ip" "pid:=$$"
     if [ "$pass" -eq 1 ]; then
       log "heal pass ${pass}/${WAZI_HEAL_PASSES}: waiting for a new egress rotation (baseline count ${baseline})."
       if ! wait_for_new_rotation "${baseline:-0}" "$baseline_last" "$WAZI_BURNED_EXIT_IP"; then
@@ -450,7 +536,7 @@ do_heal() {
       0)
         log "heal verified (pass ${pass}/${WAZI_HEAL_PASSES}); $(egress_summary)"
         emit_event heal.verified "probes:=$probes" "seconds=$(rift_ms_diff_s "$t0" "$(date +%s%3N)")" \
-          "rotations:=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)"
+          "rotations:=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)" "pid:=$$"
         return 0
         ;;
       2)
@@ -475,7 +561,7 @@ do_heal() {
   log "::error:: heal did not verify after ${WAZI_HEAL_PASSES} pass(es); $(egress_summary)"
   emit_event heal.failed "probes:=$probes" "verdict=$last_verdict" "passes:=$WAZI_HEAL_PASSES" \
     "seconds=$(rift_ms_diff_s "$t0" "$(date +%s%3N)")" "rotations:=$(egress_rotations)" \
-    "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)"
+    "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)" "pid:=$$"
   return 1
 }
 

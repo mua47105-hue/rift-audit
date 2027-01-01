@@ -34,7 +34,35 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/factory_common.sh"
 
 BASE_DIR="${WAZI_SMOKE_DIR:-/tmp/wazi-smoke}"
+RIFT_ARCHIVE_ROOT="${RIFT_ARCHIVE_ROOT:-/tmp/rift-runs}"
+# F5: one run at a time per folder, and no stale evidence from an earlier
+# run. The lock is a directory, which mkdir creates atomically. The previous
+# contents are archived under RIFT_ARCHIVE_ROOT, never deleted.
+LOCK_DIR="$BASE_DIR/.lock"
 mkdir -p "$BASE_DIR"
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+  if [ -f "$LOCK_DIR/pid" ] && kill -0 "$(cat "$LOCK_DIR/pid" 2>/dev/null)" 2>/dev/null; then
+    echo "::error:: another smoke run holds $BASE_DIR (pid $(cat "$LOCK_DIR/pid")); refusing to write into its evidence." >&2
+    exit 3
+  fi
+  echo "::warning:: removing a stale lock in $BASE_DIR (no live process)." >&2
+  rm -rf "$LOCK_DIR"; mkdir "$LOCK_DIR" || { echo "::error:: cannot lock $BASE_DIR" >&2; exit 3; }
+fi
+echo $$ > "$LOCK_DIR/pid"
+trap 'rm -rf "$LOCK_DIR"' EXIT
+if ls "$BASE_DIR"/summary.txt "$BASE_DIR"/call_*.out >/dev/null 2>&1; then
+  ARCHIVE="$RIFT_ARCHIVE_ROOT/$(date -u +%Y%m%dT%H%M%SZ)-previous"
+  mkdir -p "$ARCHIVE"
+  for f in "$BASE_DIR"/summary.txt "$BASE_DIR"/call_*.out "$BASE_DIR"/call_*.err "$BASE_DIR"/call_*.try*.out "$BASE_DIR"/call_*.try*.err; do
+    [ -e "$f" ] && mv "$f" "$ARCHIVE/" 2>/dev/null
+  done
+  # The events of the earlier run are archived with it unless a caller
+  # pointed RIFT_EVENTS_FILE somewhere of its own (a shared timeline).
+  case "${RIFT_EVENTS_FILE:-}" in ""|"$BASE_DIR"/events.jsonl) [ -e "$BASE_DIR/events.jsonl" ] && mv "$BASE_DIR/events.jsonl" "$ARCHIVE/" ;; esac
+  echo "archived the previous run's evidence to $ARCHIVE"
+fi
+RIFT_EVENTS_FILE="${RIFT_EVENTS_FILE:-$BASE_DIR/events.jsonl}"
+export RIFT_EVENTS_FILE
 
 WAZI_SMOKE_CALLS="$(rift_int "${WAZI_SMOKE_CALLS:-}" 25)"
 WAZI_SMOKE_MODEL="${WAZI_SMOKE_MODEL:-opencode/deepseek-v4.1-flash-free#high}"
@@ -85,7 +113,8 @@ call_llm() {
 
 heal_via_app() {
   # $1 = the exit IP the failed call used ("" when unknown).
-  WAZI_BURNED_EXIT_IP="${1:-}" bash "$SCRIPT_DIR/start_wazi_app.sh" heal 2>&1
+  WAZI_BURNED_EXIT_IP="${1:-}" WAZI_WORKLOAD_MODEL="$WAZI_SMOKE_MODEL" \
+    bash "$SCRIPT_DIR/start_wazi_app.sh" heal 2>&1
 }
 
 echo "=== Wazi quota smoke: ${WAZI_SMOKE_CALLS} attached calls on ${WAZI_SMOKE_MODEL} ==="

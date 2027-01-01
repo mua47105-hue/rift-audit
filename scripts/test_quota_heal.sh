@@ -383,6 +383,7 @@ rt_fresh() {   # the baseline environment for a case: every path inside $T, fast
     "WAZI_HEAL_RETRY_DELAY_S=1"
     "FAKE_APP_ARGV0=$APP_ARGV0"
   )
+  rt_set RIFT_HEAL_LOCK "$T/rift-heal.lock"      # never the machine-wide default
 }
 mode_pattern() { rt_set RIFT_APP_PROCESS_RE "$APP_RE"; }   # the pgrep/pkill path, with a unique pattern
 mode_pidfile() { rt_set RIFT_APP_PIDFILE "$T/app.pid"; }   # the pidfile path: no pgrep/pkill at all
@@ -462,6 +463,7 @@ check_lt "F4a: the rotation was detected by 1 s polling, not the old 5 s poll (w
 check_grep "log: rotation completed line names count and active exit" "$T/heal1.log" \
   'rotation completed after [0-9]+s \(count 2 -> 3; active WARP built-in \(WireGuard\) 198\.51\.100\.[0-9]+\)\.'
 check_eq "the probe ran exactly twice (fail, then ok)" "fail ok" "$(grep 'queue=probe' "$T/opencode.log" | sed -E 's/.*behaviour=//' | tr '\n' ' ' | sed 's/ $//')"
+check "the events verifier (scripts/events_evidence.py) accepts this heal's events" python3 -I scripts/events_evidence.py "$EVENTS"
 case_end
 
 # ---- case F1 (negative): returns 1 only after every pass --------------------------------------
@@ -633,6 +635,7 @@ check "events: exactly one heal.pass (the transient did not trigger a second hea
 check "events: exactly three call" ev countwhere call verdict=ok 3
 check "events: no call.failed" ev notype call.failed
 check "the independent evidence verifier also PASSes this run" python3 -I scripts/smoke_evidence.py "$T/smoke-f2"
+check "the events verifier accepts this smoke's events" python3 -I scripts/events_evidence.py "$EVENTS"
 check_eq "call 1 ran three times (wall, transient, ok); calls 2 and 3 once each" "wall+rotate tunnel ok ok ok" "$(calls_seen)"
 case_end
 
@@ -823,6 +826,50 @@ check "events: run.stopped names the unit, the call and the count" \
   ev has run.stopped "unit=turn" "at_call=3" "consecutive_fails=3" "reason=circuit_breaker"
 check "events: a non-quota bounce-heal waited 0 s for a rotation (the capped wait)" ev has rotation.wait.begin "wait_s=0"
 check "events: exactly one run.stopped" ev count run.stopped 1
+case_end
+
+# ---- case C1: two runners hit the wall at the same moment ---------------------------------------
+case_begin "concurrency: two runners hit the wall together -> one bounce, both healed"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"
+ctl gateway_code 200
+# The app is up (a start in an earlier case left it running); both runners meet
+# the wall on their first call and both ask for a heal at the same moment.
+queue call wall+rotate wall+rotate ok ok ok ok ok ok
+queue probe ok ok ok ok ok ok
+( env ${RT_ENV[@]+"${RT_ENV[@]}"} WAZI_SMOKE_DIR="$T/con-a" WAZI_MAX_CONSECUTIVE_FAILURES=0 WAZI_SMOKE_CALLS=1 \
+    bash .github/scripts/wazi_quota_smoke.sh > "$T/con-a.log" 2>&1; echo $? > "$T/con-a.rc" ) &
+( env ${RT_ENV[@]+"${RT_ENV[@]}"} WAZI_SMOKE_DIR="$T/con-b" WAZI_MAX_CONSECUTIVE_FAILURES=0 WAZI_SMOKE_CALLS=1 \
+    bash .github/scripts/wazi_quota_smoke.sh > "$T/con-b.log" 2>&1; echo $? > "$T/con-b.rc" ) &
+wait
+check_eq "runner A exits 0" 0 "$(cat "$T/con-a.rc")"
+check_eq "runner B exits 0" 0 "$(cat "$T/con-b.rc")"
+check "events: both runners asked for a heal" ev count heal.begin 2
+check "events: both heals verified" ev count heal.verified 2
+check "events: exactly ONE bounce for the whole episode (the second healer waited and only probed)" ev count bounce.begin 1
+check "events: the second healer coalesced onto the first one's bounce" ev count heal.coalesced 1
+check "events: one healer waited for the lock" ev has heal.lock_taken "waited_s=0"
+check "events: no heal.lock_timeout" ev notype heal.lock_timeout
+check "events: no call.failed (nobody's call was lost to the other's bounce)" ev notype call.failed
+check_grep "runner A: call answered after the heal" "$T/con-a/summary.txt" '^calls_healed_after_rotation: 1$'
+check_grep "runner B: call answered after the heal" "$T/con-b/summary.txt" '^calls_healed_after_rotation: 1$'
+case_end
+
+# ---- case C2: a healer that cannot get the lock bounces nothing -------------------------------
+case_begin "concurrency: a healer that cannot take the heal lock bounces nothing"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"
+queue probe ok
+( exec 9>"$T/rift-heal.lock"; flock 9; sleep 8 ) &
+HOLDER=$!
+rt_set WAZI_HEAL_LOCK_WAIT_S 0
+run_rt start_wazi_app.sh heal > "$T/heal-lock.log" 2>&1; rc=$?
+kill "$HOLDER" 2>/dev/null; wait "$HOLDER" 2>/dev/null
+check_eq "heal exits 1 without the lock" 1 "$rc"
+check_grep "log: says another heal is running" "$T/heal-lock.log" 'another heal has been running'
+check "events: heal.lock_timeout written" ev count heal.lock_timeout 1
+check "events: no heal.begin (it never got to heal)" ev notype heal.begin
+check "events: no bounce" ev notype bounce.begin
 case_end
 
 # ---- case: the pidfile mode of app detection ------------------------------------------------------

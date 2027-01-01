@@ -45,23 +45,57 @@ SCHEMA: dict[str, dict[str, str]] = {
     "bounce.done": {"seconds": "num"},
     "heal.begin": {"rotations": "int", "transport": "str", "exit_ip": "str"},
     "heal.verified": {"probes": "int", "seconds": "num", "rotations": "int", "transport": "str", "exit_ip": "str"},
-    "heal.failed": {"probes": "int", "verdict": "int", "seconds": "num", "rotations": "int", "transport": "str", "exit_ip": "str"},
+    "heal.failed": {"probes": "int", "verdict": "int|str", "seconds": "num", "rotations": "int", "transport": "str", "exit_ip": "str"},
     "run.begin": {"calls": "int", "model": "str", "rotations": "int", "transport": "str", "exit_ip": "str"},
     "call": {"seq": "int", "attempt": "int", "verdict": "str", "rc": "int", "seconds": "num", "rotations": "int"},
     "call.retry": {"seq": "int", "reason": "str", "settle_s": "int"},
-    "call.failed": {"seq": "int", "verdict": "int", "consecutive_fails": "int"},
+    "call.failed": {"seq": "int", "verdict": "int|str", "consecutive_fails": "int"},
     "wall.hit": {"seq": "int", "rotations": "int", "transport": "str", "exit_ip": "str"},
     "run.stopped": {"reason": "str", "at_call": "int"},
     "run.summary": {"ok": "int", "healed": "int", "failed": "int", "attempted": "int", "calls": "int",
-                    "rotations_start": "int", "rotations_end": "int", "elapsed_s": "int", "stopped": "str"},
+                    "rotations_start": "int", "rotations_end": "int", "elapsed_s": "int", "stopped": "bool|str"},
     "doctor.begin": {"repair": "int", "probe": "int"},
     "doctor.check": {"check": "str", "status": "str", "detail": "str", "repair": "int"},
     "doctor.repair": {"what": "str", "from": "str"},
     "doctor.rechecked": {"checks": "str"},
     "doctor.summary": {"failed": "int", "checks": "int"},
+    # The multi-pass heal, the gateway-gated readiness and the cross-process
+    # heal lock (docs/events.md, "Heal in detail" and "Several runners").
+    "app.stop": {},
+    "service.ready": {"waited_s": "int"},
+    "service.unhealthy": {"waited_s": "int", "reason": "str"},
+    "gateway.unhealthy": {"http_code": "str", "waited_s": "int"},
+    "gateway.skipped": {"reason": "str"},
+    "bounce.failed": {"seconds": "num", "reason": "str"},
+    "heal.pass": {"pass": "int", "passes": "int", "rotations": "int", "exit_ip": "str"},
+    "heal.bounce_failed": {"pass": "int"},
+    "heal.probe_failed": {"pass": "int", "verdict": "int"},
+    "heal.lock_taken": {"waited_s": "int"},
+    "heal.lock_timeout": {"waited_s": "int"},
+    "heal.coalesced": {"waited_ms": "int"},
+    "heal.coalesced_probe_failed": {"verdict": "str"},
+    "rotation.wait.begin": {"baseline_count": "int", "wait_s": "int"},
+    "rotation.already_done": {"baseline_count": "int", "burned_ip": "str", "exit_ip": "str"},
+    "rotation.detected": {"source": "str", "seq": "int", "attempt": "int", "count_before": "int",
+                          "count_after": "int", "exit_ip": "str", "transport": "str"},
 }
 # Optional fields: present only on some occurrences.
-OPTIONAL: dict[str, dict[str, str]] = {"probe": {"out_bytes": "int", "try": "int"}}
+OPTIONAL: dict[str, dict[str, str]] = {
+    "probe": {"out_bytes": "int", "try": "int", "pass": "int"},
+    "service.ready": {"source": "str"},
+    "gateway.ready": {"http_code": "str"},
+    "rotation.timeout": {"rotations": "int"},
+    "rotation.wait.begin": {"baseline_last": "int", "burned_ip": "str", "exit_ip": "str"},
+    "heal.begin": {"pid": "int"}, "heal.pass": {"pid": "int"}, "heal.lock_taken": {"pid": "int"},
+    "heal.coalesced": {"pid": "int"}, "heal.coalesced_probe_failed": {"pid": "int"},
+    "heal.verified": {"pid": "int", "coalesced": "bool"},
+    "heal.failed": {"pid": "int", "passes": "int"},
+    "run.begin": {"unit": "str", "max_consecutive_failures": "int"},
+    "call": {"unit": "str"}, "call.retry": {"unit": "str"}, "call.failed": {"unit": "str", "attempts": "int"},
+    "wall.hit": {"unit": "str"},
+    "run.stopped": {"unit": "str", "consecutive_fails": "int"},
+    "run.summary": {"unit": "str", "transient_retries": "int"},
+}
 CREDENTIAL_RE = re.compile(r"://[^\s/@:]+:[^\s/@]+@|ghp_[A-Za-z0-9]{20,}|github_pat_|-----BEGIN")
 HEAL_ENDS = ("heal.verified", "heal.failed")
 
@@ -71,6 +105,12 @@ def _type_ok(value, kind: str) -> bool:
         return isinstance(value, int) and not isinstance(value, bool)
     if kind == "num":
         return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if kind == "bool":
+        return isinstance(value, bool)
+    if kind == "int|str":   # the first receipts wrote a verdict code; the scripts now write a word
+        return (isinstance(value, int) and not isinstance(value, bool)) or isinstance(value, str)
+    if kind == "bool|str":  # the first receipts wrote "yes"/"no"
+        return isinstance(value, bool) or isinstance(value, str)
     return isinstance(value, str)
 
 

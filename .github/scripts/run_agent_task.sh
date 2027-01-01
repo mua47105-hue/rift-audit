@@ -55,6 +55,8 @@ WAZI_MAX_CONSECUTIVE_FAILURES="$(rift_int "${WAZI_MAX_CONSECUTIVE_FAILURES:-}" 3
 WAZI_BOUNCE_ROTATION_WAIT_S="$(rift_int "${WAZI_BOUNCE_ROTATION_WAIT_S:-}" 240)"
 
 log() { echo "[agent-task] $*"; }
+# The heal's probe asks this workload's model (see start_wazi_app.sh).
+export WAZI_WORKLOAD_MODEL="${WAZI_WORKLOAD_MODEL:-$TASK_MODEL}"
 
 # --- task text -----------------------------------------------------------------
 if [ -n "${TASK_PROMPT:-}" ]; then
