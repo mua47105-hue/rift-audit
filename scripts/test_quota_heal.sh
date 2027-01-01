@@ -395,8 +395,12 @@ def main():
     if verb == "subseq":  # the given events occur, in this order (not necessarily adjacent)
         rest = iter(names)
         sys.exit(0 if all(t in rest for t in sys.argv[3:]) else 1)
-    if verb == "count":   # count <event> <n>
-        sys.exit(0 if names.count(sys.argv[3]) == int(sys.argv[4]) else 1)
+    if verb == "count":   # count <event> <n> (says what it saw when that is not n)
+        got = names.count(sys.argv[3])
+        if got == int(sys.argv[4]):
+            sys.exit(0)
+        print("count of %s: got %d, expected %s" % (sys.argv[3], got, sys.argv[4]))
+        sys.exit(1)
     if verb == "countwhere":   # countwhere <event> <key=value>... <n> : events of <event> carrying all the fields
         fields = want(sys.argv[4:-1])
         n = sum(1 for e in events if e["event"] == sys.argv[3] and all(str(e.get(k)).lower() == v.lower() for k, v in fields.items()))
@@ -421,6 +425,10 @@ def main():
     if verb == "has":     # has <event> <key=value>... : some event of <event> carries all the fields
         fields = want(sys.argv[4:])
         sys.exit(0 if any(e["event"] == sys.argv[3] and all(str(e.get(k)).lower() == v.lower() for k, v in fields.items()) for e in events) else 1)
+    if verb == "dump":   # every event, one per line (for a failing case's output)
+        for i, e in enumerate(events):
+            print("%3d %-26s %s" % (i, e["event"], json.dumps({k: v for k, v in e.items() if k not in ("ts", "event")}, ensure_ascii=False)))
+        return
     if verb == "clean":   # clean <secret> : valid shape, and no credential of any kind reached the file
         text = open(path, encoding="utf-8").read()
         forbidden = ["password", "passwd", sys.argv[3], r"\[redacted\]", r"://[^/\s@\"]+:[^/\s@\"]+@"]
@@ -1289,7 +1297,12 @@ rt_fresh; mode_pattern
 : > "$T/opencode.log"
 ctl gateway_code 200
 # The app is up (a start in an earlier case left it running); both runners meet
-# the wall on their first call and both ask for a heal at the same moment.
+# the wall on their first call and both ask for a heal. To make "together"
+# certain on any machine, the first heal is held in its service wait: the
+# engine reports down for the next 5 s, so the second runner is asking for
+# the lock long before the first heal gets to its bounce.
+ctl service_down 1
+( sleep 5; ctl service_down 0 ) >/dev/null 2>&1 &
 queue call wall+rotate wall+rotate ok ok ok ok ok ok
 queue probe ok ok ok ok ok ok
 ( env ${RT_ENV[@]+"${RT_ENV[@]}"} WAZI_SMOKE_DIR="$T/con-a" WAZI_MAX_CONSECUTIVE_FAILURES=0 WAZI_SMOKE_CALLS=1 \
@@ -1308,6 +1321,11 @@ check "events: no heal.lock_timeout" ev notype heal.lock_timeout
 check "events: no call.failed (nobody's call was lost to the other's bounce)" ev notype call.failed
 check_grep "runner A: call answered after the heal" "$T/con-a/summary.txt" '^calls_healed_after_rotation: 1$'
 check_grep "runner B: call answered after the heal" "$T/con-b/summary.txt" '^calls_healed_after_rotation: 1$'
+ctl service_down 0
+if [ "$CASE_FAILED" -ne 0 ]; then
+  echo "    the episode, as recorded:" >&2
+  python3 -I "$T/check_events.py" "$EVENTS" dump 2>/dev/null | sed 's/^/      /' >&2 || true
+fi
 case_end
 
 # ---- case C2: a healer that cannot get the lock bounces nothing -------------------------------
