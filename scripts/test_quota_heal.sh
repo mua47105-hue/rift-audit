@@ -74,9 +74,21 @@ cleanup() {
   # Only this run's own fake processes: by recorded pid, or by the unique pattern.
   [ -f "$T/xvfb.pid" ] && kill "$(cat "$T/xvfb.pid")" 2>/dev/null
   pkill -f -- "$APP_RE" 2>/dev/null
-  # Also any fake app an ABORTED earlier harness run left behind: every harness
-  # token starts with "rift-", which the real app's command line never has.
-  pkill -f -- "ai\\.wazicode rift-" 2>/dev/null
+  # Also the fake apps of ABORTED earlier harness runs. Every harness token
+  # starts with "rift-", which the real app's command line never has — but a
+  # LIVE harness run has such a token too, and several runs may overlap: only
+  # the apps whose run directory is gone are swept (killing one of another
+  # live run made that run's next heal find "no app" and fail).
+  local pid name suffix
+  for pid in $(pgrep -f -- "ai\\.wazicode rift-" 2>/dev/null); do
+    name="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)"
+    case "$name" in *rift_quota_test.*) ;; *) continue ;; esac
+    suffix="$(printf '%s' "${name##*rift_quota_test.}" | tr -dc 'A-Za-z0-9')"
+    [ -n "$suffix" ] || continue
+    [ -d "${TMPDIR:-/tmp}/rift-quota-test.$suffix" ] && continue
+    [ -d "/tmp/rift-quota-test.$suffix" ] && continue
+    kill "$pid" 2>/dev/null
+  done
   [ -f "$T/app.pid" ] && kill "$(head -n 1 "$T/app.pid")" 2>/dev/null
   rm -f "${RIFT_ONLY_SH:-}"   # the script of a single-case rerun
   if [ "$FAIL" -gt 0 ] && [ "${RIFT_TEST_KEEP:-1}" = "1" ]; then
@@ -161,6 +173,11 @@ rift_fake_ctl_get() {   # <key> <default> : newest value of a key in the control
   local line
   line="$(grep -E "^$1=" "$FAKE_DIR/ctl" 2>/dev/null | tail -n 1)"
   if [ -n "$line" ]; then printf '%s\n' "${line#*=}"; else printf '%s\n' "$2"; fi
+}
+rift_fake_heal_verified() {   # "+heal" on a behaviour: another runner's heal verifies while this request fails
+  [ -n "${RIFT_EVENTS_FILE:-}" ] || return 0
+  printf '{"ts":%s,"event":"heal.verified","probes":1,"seconds":3.0,"rotations":11,"transport":"WARP built-in (MASQUE)","exit_ip":"198.51.100.90","pid":434343}\n' \
+    "$(date +%s%3N)" >> "$RIFT_EVENTS_FILE"
 }
 rift_fake_rotate() {   # the app's watchdog: a new exit becomes active (optionally a little later)
   if [ "${FAKE_ROTATE_DELAY:-0}" = "0" ]; then
@@ -308,6 +325,7 @@ case "$sub" in
     behaviour="${raw%%+*}"
     printf '%s run queue=%s behaviour=%s\n' "$(date +%s%3N)" "$queue" "$raw" >> "$FAKE_DIR/opencode.log"
     case "$raw" in *+rotate*) rift_fake_rotate ;; esac
+    case "$raw" in *+heal*) rift_fake_heal_verified ;; esac
     case "$behaviour" in
       ok)
         case "$queue" in
@@ -370,7 +388,7 @@ def main():
         sys.exit(0 if names.count(sys.argv[3]) == int(sys.argv[4]) else 1)
     if verb == "countwhere":   # countwhere <event> <key=value>... <n> : events of <event> carrying all the fields
         fields = want(sys.argv[4:-1])
-        n = sum(1 for e in events if e["event"] == sys.argv[3] and all(str(e.get(k)) == v for k, v in fields.items()))
+        n = sum(1 for e in events if e["event"] == sys.argv[3] and all(str(e.get(k)).lower() == v.lower() for k, v in fields.items()))
         sys.exit(0 if n == int(sys.argv[-1]) else 1)
     if verb == "notype":
         sys.exit(0 if sys.argv[3] not in names else 1)
@@ -391,7 +409,7 @@ def main():
         return
     if verb == "has":     # has <event> <key=value>... : some event of <event> carries all the fields
         fields = want(sys.argv[4:])
-        sys.exit(0 if any(e["event"] == sys.argv[3] and all(str(e.get(k)) == v for k, v in fields.items()) for e in events) else 1)
+        sys.exit(0 if any(e["event"] == sys.argv[3] and all(str(e.get(k)).lower() == v.lower() for k, v in fields.items()) for e in events) else 1)
     if verb == "clean":   # clean <secret> : valid shape, and no credential of any kind reached the file
         text = open(path, encoding="utf-8").read()
         forbidden = ["password", "passwd", sys.argv[3], r"\[redacted\]", r"://[^/\s@\"]+:[^/\s@\"]+@"]
@@ -945,6 +963,135 @@ check "events: run.stopped names the unit, the call and the count" \
   ev has run.stopped "unit=turn" "at_call=3" "consecutive_fails=3" "reason=circuit_breaker"
 check "events: a non-quota bounce-heal waited 0 s for a rotation (the capped wait)" ev has rotation.wait.begin "wait_s=0"
 check "events: exactly one run.stopped" ev count run.stopped 1
+case_end
+
+# ---- case A: a heal finished elsewhere ON THE BURNED EXIT --------------------------------------
+case_begin "concurrency: a heal finished elsewhere on the exit this call burned is not trusted; the healer waits for a new rotation"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"; : > "$EVENTS"
+queue probe ok ok
+# Another runner's heal "verified" a moment after this one was asked for — but
+# on the exit this call burned (seen live: a one-call probe passes where a
+# twenty-call turn does not). The probe alone must not be believed then.
+BURNED="$(egress get ip)"
+rt_set WAZI_BURNED_EXIT_IP "$BURNED"
+python3 -I - "$EVENTS" "$BURNED" <<'PY'
+import json, sys, time
+event = {"ts": int(time.time() * 1000) + 5000, "event": "heal.verified", "probes": 1, "seconds": 3.0,
+         "rotations": 9, "transport": "WARP built-in (MASQUE)", "exit_ip": sys.argv[2], "pid": 424242}
+open(sys.argv[1], "a").write(json.dumps(event) + "\n")
+PY
+( sleep 1; egress rotate 198.51.100.71 >/dev/null ) &      # the next rotation, for the healer to wait for
+run_rt start_wazi_app.sh heal > "$T/heal-same-exit.log" 2>&1; rc=$?
+check_eq "heal exits 0" 0 "$rc"
+check_grep "log: the other heal's exit is named as the burned one" "$T/heal-same-exit.log" 'ended on the exit this call burned'
+check_grep "log: waited for a rotation, then verified on pass 1" "$T/heal-same-exit.log" 'heal verified \(pass 1/3\)'
+check "events: declined, rotation wait, observed rotation, bounce, probe, verified" \
+  ev subseq heal.coalesced_declined rotation.wait.begin rotation.observed bounce.begin probe heal.verified
+check "events: no coalesced (probe-only) heal" ev notype heal.coalesced
+check "events: the wait names the burned exit" ev has rotation.wait.begin "burned_ip=$BURNED"
+check "events: exactly one bounce" ev count bounce.begin 1
+case_end
+
+# ---- case B: a turn that keeps hitting the wall does not run out of attempts --------------------
+case_begin "agent task: a turn keeps hitting the wall while every heal brings a new exit -> it does not run out of attempts (run_agent_task.sh)"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"
+rt_set TASK_PROMPT "Exercise the fake engine."
+rt_set TASK_TURNS 1
+rt_set TASK_HEAL_RETRIES 1            # two attempts as such; the third needs the rule under test
+rt_set TASK_ARTIFACT_DIR "$T/task-wall"
+queue turn wall+rotate wall+rotate ok
+queue probe ok ok
+run_rt run_agent_task.sh > "$T/task-wall.log" 2>&1; rc=$?
+check_eq "runner exits 0" 0 "$rc"
+check_grep "run log: the third attempt passed" "$T/task-wall.log" 'turn 1/1: ok \([0-9]+s, attempt 3\)'
+check_grep "summary: the turn is ok" "$T/task-wall/summary.txt" '^task_turns_ok: 1/1$'
+check_grep "summary: nothing failed" "$T/task-wall/summary.txt" '^turns_failed: 0$'
+check_grep "summary: VERDICT PASS" "$T/task-wall/summary.txt" '^VERDICT: PASS'
+check_eq "turns ran as planned (wall, wall, ok)" "wall+rotate wall+rotate ok" "$(turns_seen)"
+check "events: each heal onto a fresh exit made the next attempt free (twice)" ev countwhere turn.fresh_exit seq=1 2
+check "events: no call.failed" ev notype call.failed
+case_end
+
+# ---- case B (bound): the same, but no new exit ever comes -----------------------------------------
+case_begin "agent task: heals that never bring a new exit do not extend the turn (run_agent_task.sh, the bound)"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"
+rt_set TASK_PROMPT "Exercise the fake engine."
+rt_set TASK_TURNS 1
+rt_set TASK_HEAL_RETRIES 1
+rt_set TASK_ARTIFACT_DIR "$T/task-wall-bound"
+queue turn wall wall ok
+queue probe ok ok
+run_rt run_agent_task.sh > "$T/task-wall-bound.log" 2>&1; rc=$?
+check_eq "runner exits 1" 1 "$rc"
+check_grep "run log: the turn failed after its two attempts" "$T/task-wall-bound.log" 'turn 1/1: FAILED after 2 attempts'
+check_grep "summary: one turn failed" "$T/task-wall-bound/summary.txt" '^turns_failed: 1$'
+check_grep "summary: VERDICT FAIL" "$T/task-wall-bound/summary.txt" '^VERDICT: FAIL'
+check "events: no attempt was made free" ev notype turn.fresh_exit
+check_eq "turns ran as planned (wall, wall; the third was not allowed)" "wall wall" "$(turns_seen)"
+case_end
+
+# ---- case C: a transient retry waits for a heal in progress --------------------------------------
+case_begin "agent task: a transient retry waits for another runner's heal to finish instead of racing its bounce (run_agent_task.sh)"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"
+rt_set TASK_PROMPT "Exercise the fake engine."
+rt_set TASK_TURNS 1
+rt_set TASK_HEAL_RETRIES 1
+rt_set TASK_ARTIFACT_DIR "$T/task-idle"
+rt_set WAZI_BOUNCE_ROTATION_WAIT_S 0
+# Another runner's heal holds the lock for the next 6 s (in real life: the
+# 20-55 s in which the gateway refuses tunnels after a bounce). A retry that
+# goes out after its fixed 5 s settle runs into that window and fails again.
+( exec 9>"$T/rift-heal.lock"; flock 9; sleep 6 ) &      # rt_fresh pointed the scripts at this file
+queue turn tunnel ok
+run_rt run_agent_task.sh > "$T/task-idle.log" 2>&1; rc=$?
+check_eq "runner exits 0" 0 "$rc"
+check_grep "summary: the turn is ok" "$T/task-idle/summary.txt" '^task_turns_ok: 1/1$'
+check "events: the retry reports how long it waited for the other heal (at least 1 s)" \
+  python3 -I -c '
+import json, sys
+ev = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+r = [e for e in ev if e["event"] == "call.retry"]
+sys.exit(0 if r and isinstance(r[0].get("heal_wait_s"), (int, float)) and r[0]["heal_wait_s"] >= 1 else 1)' "$EVENTS"
+check "events: the retried call went out only after the other heal released the lock (6 s or more after the failure)" \
+  python3 -I -c '
+import json, sys
+ev = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+calls = [e for e in ev if e["event"] == "call" and e.get("unit") == "turn"]
+sys.exit(0 if len(calls) == 2 and calls[1]["verdict"] == "ok" and calls[1]["ts"] - calls[0]["ts"] >= 6000 else 1)' "$EVENTS"
+check_grep "run log: the wait is announced" "$T/task-idle.log" 'another heal is in progress; waiting for it before the retry'
+check "events: no bounce of its own" ev notype bounce.begin
+case_end
+
+# ---- case C2: a second transient failure that overlapped a bounce is retried, not bounced ---------
+case_begin "agent task: a second transient failure that overlapped another runner's bounce is retried again, not bounced (run_agent_task.sh)"
+rt_fresh; mode_pattern
+: > "$T/opencode.log"
+rt_set TASK_PROMPT "Exercise the fake engine."
+rt_set TASK_TURNS 1
+rt_set TASK_HEAL_RETRIES 1
+rt_set TASK_ARTIFACT_DIR "$T/task-collateral"
+rt_set WAZI_BOUNCE_ROTATION_WAIT_S 0
+# This runner's second attempt dies because ANOTHER runner bounced the shared
+# engine under it: that heal verifies while the attempt is in flight (the
+# fake engine's "+heal" marker). Bouncing again would only kill the other
+# runners' turns in turn.
+queue turn tunnel tunnel+heal ok
+queue probe ok
+run_rt run_agent_task.sh > "$T/task-collateral.log" 2>&1; rc=$?
+check_eq "runner exits 0" 0 "$rc"
+check_grep "run log: the third run passed (free retries keep the attempt number)" "$T/task-collateral.log" 'turn 1/1: ok \([0-9]+s, attempt 1\)'
+check_grep "summary: the turn is ok" "$T/task-collateral/summary.txt" '^task_turns_ok: 1/1$'
+check_grep "summary: VERDICT PASS" "$T/task-collateral/summary.txt" '^VERDICT: PASS'
+check_eq "turns ran as planned (tunnel, tunnel under a bounce, ok)" "tunnel tunnel+heal ok" "$(turns_seen)"
+check "events: the second retry is attributed to the bounce that overlapped the attempt" \
+  ev has call.retry "seq=1" "reason=other" "collateral=true"
+check "events: two retries in total" ev count call.retry 2
+check "events: this runner bounced nothing and started no heal" ev notype bounce.begin
+check "events: no heal.begin by this runner" ev notype heal.begin
 case_end
 
 # ---- case C1: two runners hit the wall at the same moment ---------------------------------------

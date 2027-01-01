@@ -117,6 +117,68 @@ classify_output() {
   return 0
 }
 
+# rift_heal_busy -> exit 0 while another process holds the heal lock (the
+#   lock itself is taken in start_wazi_app.sh; several runners share the path).
+rift_heal_busy() {
+  ( exec 9>"${RIFT_HEAL_LOCK:-/tmp/rift-heal.lock}" 2>/dev/null && ! flock -n 9 2>/dev/null )
+}
+
+# rift_wait_heal_idle <max_s> -> waits (1 s polls) while another process holds
+#   the heal lock, at most <max_s>; prints the seconds waited (0 = none).
+#   The shared engine refuses tunnels for 20-55 s after a bounce: a retry sent
+#   into that window fails again. Max 0 disables the wait.
+rift_wait_heal_idle() {
+  local max="${1:-0}" waited=0
+  [ "$max" -gt 0 ] 2>/dev/null || { echo 0; return 0; }
+  while rift_heal_busy; do
+    [ "$waited" -ge "$max" ] && break
+    sleep 1; waited=$((waited + 1))
+  done
+  echo "$waited"
+}
+
+# rift_last_heal_verified_ms -> the ts (ms) of the newest heal.verified in the
+#   events file, or nothing. Tells a healer that waited for the lock whether
+#   the heal it waited for succeeded after this one was asked for, and tells a
+#   runner whether a bounce landed on top of one of its attempts.
+rift_last_heal_verified_ms() {
+  python3 - "${RIFT_EVENTS_FILE:-${RIFT_RUN_DIR:-/tmp/wazi-smoke}/events.jsonl}" <<'PY' 2>/dev/null
+import json
+import sys
+
+newest = None
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if '"heal.verified"' not in line:
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if event.get("event") == "heal.verified" and isinstance(event.get("ts"), int):
+                newest = event["ts"] if newest is None else max(newest, event["ts"])
+except OSError:
+    pass
+if newest is not None:
+    print(newest)
+PY
+}
+
+# rift_bounce_overlapped <attempt_start_ms> [own_heal_ms] -> exit 0 when the
+#   engine was bounced under the attempt that started at that moment by
+#   ANOTHER runner: a heal is in progress now, or one verified from 30 s
+#   before the attempt started onwards and after the caller's own last heal
+#   (the engine keeps settling for a few seconds after a heal verifies; a
+#   bounce the caller asked for itself is not collateral damage).
+rift_bounce_overlapped() {
+  local since=$(( ${1:-0} - 30000 )) own="${2:-0}" last
+  rift_heal_busy && return 0
+  last="$(rift_last_heal_verified_ms)"
+  [ -n "$last" ] && [ "$last" -ge "$since" ] && [ "$last" -gt $(( own + 1000 )) ]
+}
+
 rift_int() {
   case "$1" in
     ''|*[!0-9]*) printf '%s\n' "$2" ;;

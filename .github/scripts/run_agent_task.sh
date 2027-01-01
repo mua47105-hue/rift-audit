@@ -22,6 +22,15 @@ set -uo pipefail
 #   TASK_MODEL           default opencode/deepseek-v4.1-flash-free#high
 #   TASK_BUDGET_MINUTES  per-turn wall-clock budget (default 25)
 #   TASK_HEAL_RETRIES    extra heal+retry attempts per turn (default 3)
+#   TASK_HEAL_TIME_BUDGET_S  per turn: the time it may spend on heals and still
+#                             get attempts free of TASK_HEAL_RETRIES (default
+#                             900; 0 = never). Free: an attempt that hit the
+#                             wall when its heal then brought an exit the turn
+#                             had not used yet, and a retry of an attempt that
+#                             died because another runner bounced the engine.
+#                             The wall is the quota's doing, not the turn's.
+#   WAZI_RETRY_HEAL_WAIT_S   (300) longest a transient retry waits for a heal
+#                             in progress before it goes out
 #   TASK_ARTIFACT_DIR    where logs/summaries land (default /tmp/wazi-task)
 #   TASK_CONTEXT_TAIL_CHARS  chars of previous turn output carried forward
 #                             (default 1500; 0 disables carry)
@@ -53,6 +62,8 @@ EGRESS_JSON="${EGRESS_JSON:-$HOME/.config/ai.wazicode.desktop/egress/egress.json
 WAZI_TASK_TRANSIENT_RETRY_S="$(rift_int "${WAZI_TASK_TRANSIENT_RETRY_S:-}" 5)"
 WAZI_MAX_CONSECUTIVE_FAILURES="$(rift_int "${WAZI_MAX_CONSECUTIVE_FAILURES:-}" 3)"
 WAZI_BOUNCE_ROTATION_WAIT_S="$(rift_int "${WAZI_BOUNCE_ROTATION_WAIT_S:-}" 240)"
+TASK_HEAL_TIME_BUDGET_S="$(rift_int "${TASK_HEAL_TIME_BUDGET_S:-}" 900)"
+WAZI_RETRY_HEAL_WAIT_S="$(rift_int "${WAZI_RETRY_HEAL_WAIT_S:-}" 300)"
 
 log() { echo "[agent-task] $*"; }
 # The heal's probe asks this workload's model (see start_wazi_app.sh).
@@ -159,9 +170,10 @@ TRANSIENT_RETRIES=0
 CONSECUTIVE_FAILURES=0; BREAKER_OPEN=0
 START_TS="$(date +%s)"
 PREV_TAIL=""
-emit_event run.begin "calls:=$TASK_TURNS" "model=$TASK_MODEL" "unit=turn" "rotations=$ROTS_START" \
+emit_event run.begin "pid:=$$" "calls:=$TASK_TURNS" "model=$TASK_MODEL" "unit=turn" "rotations=$ROTS_START" \
   "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)" "max_consecutive_failures:=$WAZI_MAX_CONSECUTIVE_FAILURES"
 
+own_heal_ms=0   # when this runner's own last heal ended (not another runner's bounce)
 turn=1
 while [ "$turn" -le "$TASK_TURNS" ]; do
   turn_event_log="$TASK_ARTIFACT_DIR/turn_${turn}.events.jsonl"
@@ -173,12 +185,14 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
   model_in_use="$TASK_MODEL"
   attempt=1
   max_attempts=$(( TASK_HEAL_RETRIES + 1 ))
-  turn_ok=0 retried=0 last_verdict=other
+  turn_ok=0 retried=0 last_verdict=other heal_time=0 runs=0 collateral_retried=0
 
   while [ "$attempt" -le "$max_attempts" ]; do
-    turn_start="$(date +%s)"
-    printf '[agent-task] turn %d/%d attempt %d/%d on %s...\n' \
-      "$turn" "$TASK_TURNS" "$attempt" "$max_attempts" "$model_in_use"
+    turn_start="$(date +%s)"; attempt_start_ms="$(date +%s%3N)"
+    runs=$((runs + 1))
+    printf '[agent-task] turn %d/%d attempt %d/%d%s on %s...\n' \
+      "$turn" "$TASK_TURNS" "$attempt" "$max_attempts" \
+      "$([ "$runs" -gt "$attempt" ] && printf ', run %d (a free retry)' "$runs")" "$model_in_use"
 
     rc=0
     event_offset="$(wc -c < "$turn_event_log")"
@@ -209,7 +223,7 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
       5) last_verdict=filtered ;;
       *) last_verdict=other ;;
     esac
-    emit_event call "unit=turn" "seq:=$turn" "attempt:=$attempt" "verdict=$last_verdict" "rc:=$rc" "seconds=$turn_elapsed" \
+    emit_event call "pid:=$$" "unit=turn" "seq:=$turn" "attempt:=$attempt" "verdict=$last_verdict" "rc:=$rc" "seconds=$turn_elapsed" \
       "rotations=$(egress_rotations)"
 
     if [ "$verdict" -eq 5 ]; then
@@ -219,13 +233,24 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
     fi
 
     if [ "$verdict" -eq 2 ]; then
-      emit_event wall.hit "unit=turn" "seq:=$turn" "rotations=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)"
+      emit_event wall.hit "pid:=$$" "unit=turn" "seq:=$turn" "rotations=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)"
       printf '[agent-task] turn %d/%d: free-tier window hit — app self-heal engaged\n' \
         "$turn" "$TASK_TURNS"
       [ -z "$FIRST_HEAL_AT" ] && FIRST_HEAL_AT="turn ${turn}"
+      heal_t0="$(date +%s)"
       if WAZI_BURNED_EXIT_IP="$ip_before" factory_wazi_app_heal; then
         HEALED=$((HEALED+1))
-        # fall through: same turn, same model, fresh exit
+        heal_time=$((heal_time + $(date +%s) - heal_t0))
+        own_heal_ms="$(date +%s%3N)"
+        # fall through: same turn, same model. When the heal brought an exit
+        # this turn had not used, the next attempt starts clean: it does not
+        # use up one of TASK_HEAL_RETRIES while the turn's heal budget lasts.
+        # (Live, eight workers on one exit: a turn lost all four attempts
+        # while every heal verified.)
+        if [ "$(egress_exit_ip)" != "$ip_before" ] && [ "$TASK_HEAL_TIME_BUDGET_S" -gt 0 ] && [ "$heal_time" -lt "$TASK_HEAL_TIME_BUDGET_S" ]; then
+          max_attempts=$((max_attempts + 1))
+          emit_event turn.fresh_exit "pid:=$$" "seq:=$turn" "attempt:=$attempt" "exit_ip=$(egress_exit_ip)"             "heal_s:=$heal_time" "budget_s:=$TASK_HEAL_TIME_BUDGET_S"
+        fi
       fi
     else
       printf '[agent-task] turn %d/%d: no answer in %ds (rc=%d)\n' \
@@ -235,15 +260,43 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
         # rotation): retry the same turn once, free of charge, before bouncing.
         retried=1
         TRANSIENT_RETRIES=$((TRANSIENT_RETRIES + 1))
-        emit_event call.retry "unit=turn" "seq:=$turn" "reason=other" "settle_s:=$WAZI_TASK_TRANSIENT_RETRY_S"
+        # Another runner's bounce may be in progress (the shared engine
+        # refuses tunnels for 20-55 s after one): a retry sent into that window
+        # fails again and costs an attempt. Wait for it first.
+        heal_wait="$(rift_wait_heal_idle "$WAZI_RETRY_HEAL_WAIT_S")"
+        heal_time=$((heal_time + heal_wait))
+        [ "$heal_wait" -gt 0 ] && printf '[agent-task] turn %d/%d: another heal is in progress; waiting for it before the retry (%ds)\n' \
+          "$turn" "$TASK_TURNS" "$heal_wait"
+        emit_event call.retry "pid:=$$" "unit=turn" "seq:=$turn" "reason=other" "settle_s:=$WAZI_TASK_TRANSIENT_RETRY_S" "heal_wait_s:=$heal_wait"
         printf '[agent-task] turn %d/%d: retrying the same turn once in %ds\n' \
           "$turn" "$TASK_TURNS" "$WAZI_TASK_TRANSIENT_RETRY_S"
         sleep "$WAZI_TASK_TRANSIENT_RETRY_S"
         continue
       fi
-      # Failed again: bounce via heal. No rotation is coming for a non-quota
-      # failure, so cap that wait.
-      WAZI_BURNED_EXIT_IP="$ip_before" factory_wazi_app_heal "$WAZI_BOUNCE_ROTATION_WAIT_S" || true
+      # Failed again. When a bounce landed on top of this attempt (another
+      # runner's heal verified from just before it started onwards), that
+      # bounce caused the failure: bouncing again would only kill the other
+      # runners' turns in turn. Wait for heals to finish and retry once more,
+      # free — once per turn, and its time counts against the turn's heal
+      # budget: a turn that keeps failing after a bounce must still be able
+      # to fail (the circuit breaker depends on it).
+      if [ "$collateral_retried" -eq 0 ] && rift_bounce_overlapped "$attempt_start_ms" "$own_heal_ms" \
+         && [ "$TASK_HEAL_TIME_BUDGET_S" -gt 0 ] && [ "$heal_time" -lt "$TASK_HEAL_TIME_BUDGET_S" ]; then
+        collateral_retried=1
+        heal_wait="$(rift_wait_heal_idle "$WAZI_RETRY_HEAL_WAIT_S")"
+        heal_time=$((heal_time + heal_wait + WAZI_TASK_TRANSIENT_RETRY_S))
+        TRANSIENT_RETRIES=$((TRANSIENT_RETRIES + 1))
+        emit_event call.retry "pid:=$$" "unit=turn" "seq:=$turn" "reason=other" "settle_s:=$WAZI_TASK_TRANSIENT_RETRY_S" \
+          "heal_wait_s:=$heal_wait" "collateral:=true"
+        printf '[agent-task] turn %d/%d: the engine was bounced under this attempt by another runner; retrying instead of bouncing again\n' \
+          "$turn" "$TASK_TURNS"
+        sleep "$WAZI_TASK_TRANSIENT_RETRY_S"
+        continue
+      fi
+      # Otherwise bounce via heal. No rotation is coming for a non-quota
+      # failure, so cap that wait. Any bounce serves this caller.
+      WAZI_HEAL_CAUSE=transient WAZI_BURNED_EXIT_IP="$ip_before" factory_wazi_app_heal "$WAZI_BOUNCE_ROTATION_WAIT_S" || true
+      own_heal_ms="$(date +%s%3N)"
     fi
     # Last resort on the final allowed attempt: drop to a lighter model
     # variant (or the catalog-resolved fallback) so one stuck model family
@@ -264,13 +317,13 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
   if [ "$turn_ok" -eq 1 ]; then
     OK=$((OK+1))
     CONSECUTIVE_FAILURES=0
-    emit_event call "unit=turn" "seq:=$turn" "attempt:=$attempt" "verdict=ok" "rc:=0" "seconds=$turn_elapsed" "rotations=$(egress_rotations)"
+    emit_event call "pid:=$$" "unit=turn" "seq:=$turn" "attempt:=$attempt" "verdict=ok" "rc:=0" "seconds=$turn_elapsed" "rotations=$(egress_rotations)"
     PREV_TAIL="$(turn_output_tail)"
   else
     FAILED=$((FAILED+1))
     CONSECUTIVE_FAILURES=$((CONSECUTIVE_FAILURES+1))
     PREV_TAIL=""
-    emit_event call.failed "unit=turn" "seq:=$turn" "verdict=$last_verdict" "consecutive_fails:=$CONSECUTIVE_FAILURES" \
+    emit_event call.failed "pid:=$$" "unit=turn" "seq:=$turn" "verdict=$last_verdict" "consecutive_fails:=$CONSECUTIVE_FAILURES" \
       "attempts:=$attempt"
     printf '[agent-task] turn %d/%d: FAILED after %d attempts\n' \
       "$turn" "$TASK_TURNS" "$max_attempts"
@@ -285,7 +338,7 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
   if [ "$WAZI_MAX_CONSECUTIVE_FAILURES" -gt 0 ] && [ "$CONSECUTIVE_FAILURES" -ge "$WAZI_MAX_CONSECUTIVE_FAILURES" ]; then
     BREAKER_OPEN=1
     log "::error:: circuit breaker open: ${CONSECUTIVE_FAILURES} turn(s) failed in a row (WAZI_MAX_CONSECUTIVE_FAILURES=${WAZI_MAX_CONSECUTIVE_FAILURES}); stopping the run early."
-    emit_event run.stopped "unit=turn" "reason=circuit_breaker" "at_call:=$turn" "consecutive_fails:=$CONSECUTIVE_FAILURES"
+    emit_event run.stopped "pid:=$$" "unit=turn" "reason=circuit_breaker" "at_call:=$turn" "consecutive_fails:=$CONSECUTIVE_FAILURES"
     break
   fi
   turn=$((turn+1))
@@ -313,7 +366,7 @@ ELAPSED=$(( $(date +%s) - START_TS ))
     echo "VERDICT: FAIL — ${FAILED} turn(s) failed even after app self-healing."
   fi
 } | tee "$TASK_ARTIFACT_DIR/summary.txt"
-emit_event run.summary "unit=turn" "ok:=$OK" "healed:=$HEALED" "failed:=$FAILED" "attempted:=$((turn-1))" "calls:=$TASK_TURNS" \
+emit_event run.summary "pid:=$$" "unit=turn" "ok:=$OK" "healed:=$HEALED" "failed:=$FAILED" "attempted:=$((turn-1))" "calls:=$TASK_TURNS" \
   "rotations_start=$ROTS_START" "rotations_end=$ROTS_END" "elapsed_s:=$ELAPSED" \
   "stopped:=$([ "$BREAKER_OPEN" -eq 1 ] && echo true || echo false)" "transient_retries:=$TRANSIENT_RETRIES"
 

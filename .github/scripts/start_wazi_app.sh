@@ -175,32 +175,6 @@ rift_heal_lock() {
   return 0
 }
 
-# rift_last_heal_verified_ms -> the ts (ms) of the newest heal.verified in the
-#   events file, or nothing. Tells a healer that waited for the lock whether the
-#   heal it waited for succeeded after this one was asked for.
-rift_last_heal_verified_ms() {
-  python3 - "${RIFT_EVENTS_FILE:-${RIFT_RUN_DIR:-/tmp/wazi-smoke}/events.jsonl}" <<'PY' 2>/dev/null
-import json
-import sys
-
-newest = None
-try:
-    with open(sys.argv[1], encoding="utf-8") as handle:
-        for line in handle:
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(event, dict) and event.get("event") == "heal.verified" and isinstance(event.get("ts"), int):
-                newest = max(newest or 0, event["ts"])
-except OSError:
-    pass
-if newest is not None:
-    print(newest)
-PY
-  return 0
-}
-
 # --- waits -------------------------------------------------------------------
 
 wait_for_service() {
@@ -496,11 +470,21 @@ do_heal() {
   # While this healer waited for the lock, another process may have finished a
   # heal of the same shared engine. Then the bounce is done: probe, and bounce
   # only if the probe says the engine is still not usable.
-  local healed_after; healed_after="$(rift_last_heal_verified_ms)"
-  if [ -n "$healed_after" ] && [ "$healed_after" -ge "$requested_ms" ]; then
+  # ...unless that heal ended on the exit THIS call burned. Its one-call probe
+  # passes where a whole turn does not (seen live: a turn lost every attempt
+  # while each heal "verified by probe alone" on the same exit). A caller that
+  # asks for a bounce after a non-quota failure (WAZI_HEAL_CAUSE=transient) is
+  # served by any bounce, so for it the exit does not matter.
+  local healed_after active_now same_burned_exit=0
+  healed_after="$(rift_last_heal_verified_ms)"; active_now="$(egress_exit_ip)"
+  if [ "${WAZI_HEAL_CAUSE:-wall}" = "wall" ] && [ -n "${WAZI_BURNED_EXIT_IP:-}" ] && [ "$active_now" = "$WAZI_BURNED_EXIT_IP" ]; then
+    same_burned_exit=1
+  fi
+  if [ -n "$healed_after" ] && [ "$healed_after" -ge "$requested_ms" ] && [ "$same_burned_exit" -eq 0 ]; then
     log "a heal started by another process finished after this one was asked for; probing instead of bouncing again."
     emit_event heal.coalesced "waited_ms:=$(( $(date +%s%3N) - requested_ms ))" "pid:=$$"
     verdict=0; probe_engine heal 1 || verdict=$?
+    probes=$((probes + 1))   # this probe counts too (the verifier compares probes with the probe events)
     if [ "$verdict" -eq 0 ]; then
       log "heal verified by probe alone (the other process did the bounce); $(egress_summary)"
       emit_event heal.verified "probes:=1" "coalesced:=true" "pid:=$$" "seconds=$(rift_ms_diff_s "$t0" "$(date +%s%3N)")" "rotations=$(egress_rotations)" "transport=$(egress_transport)" "exit_ip=$(egress_exit_ip)"
@@ -508,6 +492,9 @@ do_heal() {
     fi
     emit_event heal.coalesced_probe_failed "verdict=$([ "$verdict" -eq 2 ] && echo wall || echo other)" "pid:=$$"
     pass=2   # that probe was the first pass; the loop starts after it
+  elif [ -n "$healed_after" ] && [ "$healed_after" -ge "$requested_ms" ]; then
+    log "the heal done by another process ended on the exit this call burned (${WAZI_BURNED_EXIT_IP}): its probe says nothing about a whole turn. Waiting for a new rotation."
+    emit_event heal.coalesced_declined "exit_ip=$active_now" "burned_ip=$WAZI_BURNED_EXIT_IP" "pid:=$$"
   fi
   while [ "$pass" -le "$WAZI_HEAL_PASSES" ]; do
     # Baseline for THIS pass, taken before anything else happens in it.

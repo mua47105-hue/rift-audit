@@ -43,7 +43,8 @@ only.
 | `heal.failed` | every pass was used without a probe answering | `probes`, `verdict` (`ok`, `wall`, `other`), `passes`, `seconds`, `rotations`, `transport`, `exit_ip`, `pid` |
 | `run.begin` | the smoke or the agent runner starts | `calls`, `model`, `rotations`, `transport`, `exit_ip`; the runner adds `unit=turn` |
 | `call` | every call, in the smoke and in the agent runner | `seq`, `attempt`, `verdict` (`ok`, `wall`, `other`), `rc`, `seconds`, `rotations`; the runner adds `unit=turn` |
-| `call.retry` | a non-quota failure is retried once | `seq`, `reason`, `settle_s` |
+| `call.retry` | a non-quota failure is retried once | `seq`, `reason`, `settle_s`; `heal_wait_s` (how long the retry waited for a heal in progress), `collateral=true` (the attempt died under another runner's bounce) |
+| `turn.fresh_exit` | a wall hit was healed onto an exit this turn had not used: the next attempt does not count against `TASK_HEAL_RETRIES` | `seq`, `attempt`, `exit_ip`, `heal_s`, `budget_s` |
 | `call.failed` | a call is given up | `seq`, `verdict`, `consecutive_fails`, `attempts` |
 | `wall.hit` | a call met the free-tier wall | `seq`, `rotations`, `transport`, `exit_ip` |
 | `run.stopped` | the stop rule fired | `reason`, `at_call`, `consecutive_fails` |
@@ -66,6 +67,7 @@ only.
 | `heal.lock_timeout` | another heal ran longer than `WAZI_HEAL_LOCK_WAIT_S`; this one gave up without bouncing | `waited_s` |
 | `heal.coalesced` | a heal started by another process finished after this one was asked for: probe only, no second bounce | `waited_ms` |
 | `heal.coalesced_probe_failed` | that probe did not pass; the healer continues with its own passes | `verdict` |
+| `heal.coalesced_declined` | that other heal ended on the exit this caller burned, so its one-call probe is not believed; this healer waits for a new rotation instead | `exit_ip`, `burned_ip` |
 | `rotation.wait.begin` | the heal starts waiting for a new rotation | `baseline_count`, `wait_s`, and when known `baseline_last`, `burned_ip`, `exit_ip` |
 | `rotation.already_done` | the exit already differs from the burned one: no wait | `baseline_count`, `burned_ip`, `exit_ip` |
 | `rotation.detected` | the app's own watchdog rotated while a call or turn was running | `source`, `seq`, `attempt`, `count_before`, `count_after`, `exit_ip`, `transport` |
@@ -98,6 +100,12 @@ the gateway accepts a tunnel, `service.ready`, `bounce.done`) and probes once
 new exit is burned too: the next pass waits for the next rotation. A probe
 that fails for any other reason goes to the next pass after a short settle.
 
+Which rotation counts as "new" for the next pass: the rotation state as the
+failed probe went out. The exit the probe used is the burned one, and a
+rotation is new only when it came after the probe was sent. (The pass's own
+starting state is too old: a rotation that landed during the pass has already
+been tried by the probe that failed.)
+
 `heal.verified.probes` counts the probes; on the first WARP exit being burned
 too, a real heal on 2027-01-01 needed 2 probes and 2 bounces (70 s).
 
@@ -113,6 +121,23 @@ bouncing again (`heal.coalesced`, then `heal.verified` with
 `coalesced=true`); the shared engine is bounced once per wall, not once per
 runner. A healer that waits longer than `WAZI_HEAL_LOCK_WAIT_S` (900 s) gives
 up with `heal.lock_timeout` and bounces nothing.
+
+A probe is one call. A turn is many. So a heal that ended on the same exit
+the caller burned is not trusted on that caller's behalf: the healer records
+`heal.coalesced_declined` and waits for a new rotation itself instead of
+adding its probe to the evidence.
+
+A bounce also kills every turn in flight, and the engine refuses tunnels for
+20–55 s afterwards. The agent runner therefore:
+
+- waits, before it retries a non-quota failure, for a heal in progress to
+  finish (`call.retry.heal_wait_s`; at most `WAZI_RETRY_HEAL_WAIT_S`, 300 s);
+- retries again, without bouncing, an attempt that died under another
+  runner's bounce (`call.retry` with `collateral=true`);
+- does not let a turn run out of attempts while each wall hit is healed onto
+  an exit the turn has not used yet (`turn.fresh_exit`). This lasts while the
+  turn has spent less than `TASK_HEAL_TIME_BUDGET_S` (900 s) on heals; a heal
+  that lands on the same exit does not extend anything.
 
 When several runners write to one events file, their events interleave;
 heal events never do, because of the lock. `pid` on the heal events says
