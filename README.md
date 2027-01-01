@@ -9,6 +9,12 @@ to a fresh, probe-verified exit IP and the workload continues, unattended. RIFT 
 rebuild that engine. It runs the real Wazi Code 3.0.0 app under Xvfb, lets it own the
 engine and the egress, and orchestrates around it.
 
+> **Start here: [HANDOFF.md](HANDOFF.md)** — what the independent audit found in this
+> repository and in the builder's `phase-1` branch, what `main` does about it, and the
+> evidence. Eight real coding tasks were run at once through the quota engine to find the
+> problems that only appear under load; the story and the events are in
+> [docs/soak](docs/soak/README.md).
+
 > **Status: phase 0 of 7 complete (tag `phase-0`) — baseline fork and smoke.** The runtime is the
 > upstream template, byte for byte. What is **proven**, each recounted from raw evidence:
 > a 25-call smoke passes on a fresh GitHub runner IP and in a shared-IP sandbox, and a heal
@@ -110,6 +116,12 @@ burned (`egress.json`); the scripts only read that state and never guess.
 - Free-tier windows are keyed to the egress IP and shared with strangers on the same exit,
   so heal counts vary a lot between a fresh GitHub runner and a busy sandbox; the baseline
   records both.
+- The free tier is a window of about an hour per exit (the engine's failure event says
+  when it resets: `retryAfterMs`, measured at 61–74 minutes), and the app reaches a small
+  pool of exits. Under heavy use every exit can be spent at once. Then no amount of
+  bouncing helps: the agent runner pauses the turn until a window resets
+  (`run.quota_pause`), and at most `RIFT_MAX_ACTIVE_TURNS` (3) turns use the engine at
+  the same time so quota becomes finished turns rather than half-finished ones.
 - The evidence verifier checks that each call answered with its own marker and that the
   script's summary adds up. It cannot tell whether the model's answer was clever, only that
   it arrived, and it does not audit the summary's elapsed time.
