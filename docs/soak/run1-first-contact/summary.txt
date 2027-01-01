@@ -1,0 +1,13 @@
+=== soak summary: 8 workers x 3 turns ===
+worker 1: exit 0 | task_turns_ok: 3/3 | VERDICT: PASS — every turn answered; quota never stopped the workload.
+worker 2: exit 0 | task_turns_ok: 3/3 | VERDICT: PASS — every turn answered; quota never stopped the workload.
+worker 3: exit 0 | task_turns_ok: 3/3 | VERDICT: PASS — every turn answered; quota never stopped the workload.
+worker 4: exit 0 | task_turns_ok: 3/3 | VERDICT: PASS — every turn answered; quota never stopped the workload.
+worker 5: exit 0 | task_turns_ok: 3/3 | VERDICT: PASS — every turn answered; quota never stopped the workload.
+worker 6: exit 0 | task_turns_ok: 3/3 | VERDICT: PASS — every turn answered; quota never stopped the workload.
+worker 7: exit 0 | task_turns_ok: 3/3 | VERDICT: PASS — every turn answered; quota never stopped the workload.
+worker 8: exit 0 | task_turns_ok: 3/3 | VERDICT: PASS — every turn answered; quota never stopped the workload.
+workers_passed: 8/8
+events: call=24
+event span_s: 622
+elapsed_s: 623

@@ -1,0 +1,12 @@
+=== Wazi agent task summary ===
+task_turns_ok: 3/3
+turns_healed_after_rotation: 0
+turns_failed: 0
+transient_retries: 0
+consecutive_failures: 0
+circuit_breaker: closed
+first_heal_at: none
+app_rotations_during_run: 4 -> 4
+exit_ips_seen: 104.28.215.68 104.28.247.70 104.28.215.70
+elapsed_s: 394
+VERDICT: PASS — every turn answered; quota never stopped the workload.

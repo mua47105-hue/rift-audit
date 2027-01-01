@@ -1,0 +1,478 @@
+{"ts":1798782973633,"event":"run.begin","calls":6,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":1,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70","max_consecutive_failures":3}
+{"ts":1798782975665,"event":"run.begin","calls":6,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":1,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70","max_consecutive_failures":3}
+{"ts":1798782976797,"event":"call","unit":"turn","seq":1,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":1}
+{"ts":1798782976870,"event":"wall.hit","unit":"turn","seq":1,"rotations":1,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70"}
+{"ts":1798782976885,"event":"heal.lock_taken","waited_s":0,"pid":27563}
+{"ts":1798782976972,"event":"heal.begin","rotations":1,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70","pid":27563}
+{"ts":1798782977071,"event":"heal.pass","pass":1,"passes":3,"rotations":1,"exit_ip":"104.28.215.70","pid":27563}
+{"ts":1798782977099,"event":"rotation.wait.begin","baseline_count":1,"wait_s":600,"baseline_last":1798782951452,"burned_ip":"104.28.215.70","exit_ip":"104.28.215.70"}
+{"ts":1798782977704,"event":"run.begin","calls":6,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":1,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70","max_consecutive_failures":3}
+{"ts":1798782978790,"event":"call","unit":"turn","seq":1,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":1}
+{"ts":1798782978887,"event":"wall.hit","unit":"turn","seq":1,"rotations":1,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70"}
+{"ts":1798782979702,"event":"run.begin","calls":6,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":1,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70","max_consecutive_failures":3}
+{"ts":1798782980750,"event":"call","unit":"turn","seq":1,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":1}
+{"ts":1798782980828,"event":"wall.hit","unit":"turn","seq":1,"rotations":1,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70"}
+{"ts":1798782981997,"event":"run.begin","calls":6,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":1,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70","max_consecutive_failures":3}
+{"ts":1798782983472,"event":"call","unit":"turn","seq":1,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":1}
+{"ts":1798782983746,"event":"wall.hit","unit":"turn","seq":1,"rotations":1,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70"}
+{"ts":1798782984330,"event":"run.begin","calls":6,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":1,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70","max_consecutive_failures":3}
+{"ts":1798782985787,"event":"call","unit":"turn","seq":1,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":1}
+{"ts":1798782986111,"event":"wall.hit","unit":"turn","seq":1,"rotations":1,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70"}
+{"ts":1798782986190,"event":"run.begin","calls":6,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":1,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70","max_consecutive_failures":3}
+{"ts":1798782987151,"event":"call","unit":"turn","seq":1,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":1}
+{"ts":1798782987255,"event":"wall.hit","unit":"turn","seq":1,"rotations":1,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70"}
+{"ts":1798782987638,"event":"run.begin","calls":6,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":1,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70","max_consecutive_failures":3}
+{"ts":1798782988715,"event":"call","unit":"turn","seq":1,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":2}
+{"ts":1798782988783,"event":"wall.hit","unit":"turn","seq":1,"rotations":2,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.68"}
+{"ts":1798782989063,"event":"rotation.observed","from":1,"to":2,"waited_s":11,"exit_ip":"104.28.247.68","transport":"WARP built-in (MASQUE)"}
+{"ts":1798782989069,"event":"bounce.begin"}
+{"ts":1798782989427,"event":"rotation.detected","source":"during_turn","seq":1,"attempt":1,"count_before":1,"count_after":2,"exit_ip":"104.28.247.68","transport":"WARP built-in (MASQUE)"}
+{"ts":1798782989511,"event":"call","unit":"turn","seq":1,"attempt":1,"verdict":"other","rc":1,"seconds":16,"rotations":2}
+{"ts":1798782989524,"event":"call.retry","unit":"turn","seq":1,"reason":"other","settle_s":5}
+{"ts":1798782991534,"event":"app.stop"}
+{"ts":1798782991682,"event":"app.launch","display":":99"}
+{"ts":1798782997115,"event":"service.alive","url":"http://127.0.0.1:49374","waited_s":5}
+{"ts":1798782997171,"event":"gateway.unhealthy","http_code":"000","waited_s":5}
+{"ts":1798783002371,"event":"gateway.unhealthy","http_code":"000","waited_s":10}
+{"ts":1798783007554,"event":"gateway.unhealthy","http_code":"000","waited_s":15}
+{"ts":1798783013222,"event":"gateway.ready","port":13430,"waited_s":20,"http_code":200}
+{"ts":1798783013394,"event":"egress.routing","waited_s":20,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.68"}
+{"ts":1798783013408,"event":"service.ready","waited_s":20}
+{"ts":1798783013518,"event":"bounce.done","seconds":24.4}
+{"ts":1798783013522,"event":"call","unit":"turn","seq":1,"attempt":1,"verdict":"wall","rc":1,"seconds":19,"rotations":2}
+{"ts":1798783013838,"event":"wall.hit","unit":"turn","seq":1,"rotations":2,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.68"}
+{"ts":1798783014831,"event":"probe","phase":"heal","pass":1,"verdict":"wall","rc":1,"seconds":1.2,"out_bytes":0}
+{"ts":1798783014946,"event":"rotation.wait.begin","baseline_count":1,"wait_s":600,"baseline_last":1798782951452,"burned_ip":"104.28.215.70","exit_ip":"104.28.247.68"}
+{"ts":1798783014968,"event":"rotation.already_done","baseline_count":1,"burned_ip":"104.28.215.70","exit_ip":"104.28.247.68"}
+{"ts":1798783015117,"event":"heal.pass","pass":2,"passes":3,"rotations":2,"exit_ip":"104.28.247.68","pid":27563}
+{"ts":1798783015123,"event":"bounce.begin"}
+{"ts":1798783017937,"event":"app.stop"}
+{"ts":1798783018086,"event":"app.launch","display":":99"}
+{"ts":1798783023487,"event":"service.alive","url":"http://127.0.0.1:49374","waited_s":5}
+{"ts":1798783023645,"event":"gateway.ready","port":13430,"waited_s":5,"http_code":200}
+{"ts":1798783023720,"event":"egress.routing","waited_s":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.68"}
+{"ts":1798783023723,"event":"service.ready","waited_s":5}
+{"ts":1798783023766,"event":"bounce.done","seconds":8.6}
+{"ts":1798783025264,"event":"probe","phase":"heal","pass":2,"verdict":"wall","rc":1,"seconds":1.5,"out_bytes":0}
+{"ts":1798783025290,"event":"rotation.wait.begin","baseline_count":2,"wait_s":600,"baseline_last":1798782988675,"burned_ip":"104.28.247.68","exit_ip":"104.28.247.68"}
+{"ts":1798783116342,"event":"rotation.observed","from":2,"to":3,"waited_s":88,"exit_ip":"104.28.247.68","transport":"WARP built-in (MASQUE)"}
+{"ts":1798783116420,"event":"heal.pass","pass":3,"passes":3,"rotations":3,"exit_ip":"104.28.247.68","pid":27563}
+{"ts":1798783116425,"event":"bounce.begin"}
+{"ts":1798783118886,"event":"app.stop"}
+{"ts":1798783119029,"event":"app.launch","display":":99"}
+{"ts":1798783124435,"event":"service.alive","url":"http://127.0.0.1:49374","waited_s":5}
+{"ts":1798783124513,"event":"gateway.unhealthy","http_code":"000","waited_s":5}
+{"ts":1798783129687,"event":"gateway.unhealthy","http_code":"000","waited_s":10}
+{"ts":1798783134853,"event":"gateway.unhealthy","http_code":"000","waited_s":15}
+{"ts":1798783140043,"event":"gateway.unhealthy","http_code":"000","waited_s":20}
+{"ts":1798783145290,"event":"gateway.ready","port":13430,"waited_s":25,"http_code":200}
+{"ts":1798783145356,"event":"egress.routing","waited_s":25,"transport":"Direct","exit_ip":"8.212.10.159"}
+{"ts":1798783145360,"event":"service.ready","waited_s":25}
+{"ts":1798783145405,"event":"bounce.done","seconds":29.0}
+{"ts":1798783148239,"event":"probe","phase":"heal","pass":3,"verdict":"ok","rc":0,"seconds":2.8}
+{"ts":1798783148348,"event":"heal.verified","probes":3,"seconds":171.4,"rotations":4,"transport":"Direct","exit_ip":"8.212.10.159","pid":27563}
+{"ts":1798783148540,"event":"heal.lock_taken","waited_s":134,"pid":29635}
+{"ts":1798783148626,"event":"heal.begin","rotations":4,"transport":"Direct","exit_ip":"8.212.10.159","pid":29635}
+{"ts":1798783148651,"event":"heal.coalesced","waited_ms":134743,"pid":29635}
+{"ts":1798783149195,"event":"call","unit":"turn","seq":1,"attempt":2,"verdict":"wall","rc":1,"seconds":1,"rotations":4}
+{"ts":1798783149261,"event":"wall.hit","unit":"turn","seq":1,"rotations":4,"transport":"Direct","exit_ip":"8.212.10.159"}
+{"ts":1798783151284,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":2.6}
+{"ts":1798783151419,"event":"heal.verified","probes":1,"coalesced":true,"pid":29635,"seconds":2.8,"rotations":4,"transport":"Direct","exit_ip":"8.212.10.159"}
+{"ts":1798783151588,"event":"heal.lock_taken","waited_s":162,"pid":28784}
+{"ts":1798783151725,"event":"heal.begin","rotations":4,"transport":"Direct","exit_ip":"8.212.10.159","pid":28784}
+{"ts":1798783151751,"event":"heal.coalesced","waited_ms":162954,"pid":28784}
+{"ts":1798783152405,"event":"call","unit":"turn","seq":1,"attempt":2,"verdict":"wall","rc":1,"seconds":1,"rotations":4}
+{"ts":1798783152484,"event":"wall.hit","unit":"turn","seq":1,"rotations":4,"transport":"Direct","exit_ip":"8.212.10.159"}
+{"ts":1798783154779,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.0}
+{"ts":1798783154897,"event":"heal.verified","probes":1,"coalesced":true,"pid":28784,"seconds":3.2,"rotations":4,"transport":"Direct","exit_ip":"8.212.10.159"}
+{"ts":1798783155010,"event":"heal.lock_taken","waited_s":168,"pid":28473}
+{"ts":1798783155107,"event":"heal.begin","rotations":4,"transport":"Direct","exit_ip":"8.212.10.159","pid":28473}
+{"ts":1798783155138,"event":"heal.coalesced","waited_ms":168947,"pid":28473}
+{"ts":1798783155939,"event":"call","unit":"turn","seq":1,"attempt":2,"verdict":"wall","rc":1,"seconds":1,"rotations":4}
+{"ts":1798783156008,"event":"wall.hit","unit":"turn","seq":1,"rotations":4,"transport":"Direct","exit_ip":"8.212.10.159"}
+{"ts":1798783158687,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.5}
+{"ts":1798783158790,"event":"heal.verified","probes":1,"coalesced":true,"pid":28473,"seconds":3.7,"rotations":4,"transport":"Direct","exit_ip":"8.212.10.159"}
+{"ts":1798783158831,"event":"heal.lock_taken","waited_s":179,"pid":27791}
+{"ts":1798783159141,"event":"heal.begin","rotations":4,"transport":"Direct","exit_ip":"8.212.10.159","pid":27791}
+{"ts":1798783159212,"event":"heal.coalesced","waited_ms":180298,"pid":27791}
+{"ts":1798783159874,"event":"call","unit":"turn","seq":1,"attempt":2,"verdict":"wall","rc":1,"seconds":1,"rotations":4}
+{"ts":1798783159948,"event":"wall.hit","unit":"turn","seq":1,"rotations":4,"transport":"Direct","exit_ip":"8.212.10.159"}
+{"ts":1798783163152,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.8}
+{"ts":1798783163478,"event":"heal.verified","probes":1,"coalesced":true,"pid":27791,"seconds":4.4,"rotations":4,"transport":"Direct","exit_ip":"8.212.10.159"}
+{"ts":1798783163553,"event":"heal.lock_taken","waited_s":11,"pid":966}
+{"ts":1798783163819,"event":"heal.begin","rotations":4,"transport":"Direct","exit_ip":"8.212.10.159","pid":966}
+{"ts":1798783163920,"event":"heal.coalesced","waited_ms":11381,"pid":966}
+{"ts":1798783164939,"event":"call","unit":"turn","seq":1,"attempt":2,"verdict":"wall","rc":1,"seconds":1,"rotations":4}
+{"ts":1798783165034,"event":"wall.hit","unit":"turn","seq":1,"rotations":4,"transport":"Direct","exit_ip":"8.212.10.159"}
+{"ts":1798783167189,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.2}
+{"ts":1798783167294,"event":"heal.verified","probes":1,"coalesced":true,"pid":966,"seconds":3.6,"rotations":4,"transport":"Direct","exit_ip":"8.212.10.159"}
+{"ts":1798783167398,"event":"heal.lock_taken","waited_s":18,"pid":756}
+{"ts":1798783167624,"event":"heal.begin","rotations":4,"transport":"Direct","exit_ip":"8.212.10.159","pid":756}
+{"ts":1798783167649,"event":"heal.coalesced","waited_ms":18375,"pid":756}
+{"ts":1798783168279,"event":"rotation.detected","source":"during_turn","seq":1,"attempt":3,"count_before":4,"count_after":5,"exit_ip":"104.28.247.70","transport":"WARP built-in (MASQUE)"}
+{"ts":1798783168322,"event":"call","unit":"turn","seq":1,"attempt":3,"verdict":"wall","rc":1,"seconds":1,"rotations":5}
+{"ts":1798783168397,"event":"wall.hit","unit":"turn","seq":1,"rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783170298,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":2.6}
+{"ts":1798783170411,"event":"heal.verified","probes":1,"coalesced":true,"pid":756,"seconds":2.9,"rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783170416,"event":"heal.lock_taken","waited_s":2,"pid":1862}
+{"ts":1798783170578,"event":"heal.begin","rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70","pid":1862}
+{"ts":1798783170625,"event":"heal.coalesced","waited_ms":2207,"pid":1862}
+{"ts":1798783171390,"event":"call","unit":"turn","seq":1,"attempt":3,"verdict":"wall","rc":1,"seconds":1,"rotations":5}
+{"ts":1798783171461,"event":"wall.hit","unit":"turn","seq":1,"rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783173276,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":2.6}
+{"ts":1798783173391,"event":"heal.verified","probes":1,"coalesced":true,"pid":1862,"seconds":2.9,"rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783173498,"event":"heal.lock_taken","waited_s":2,"pid":2061}
+{"ts":1798783173665,"event":"heal.begin","rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70","pid":2061}
+{"ts":1798783173693,"event":"heal.coalesced","waited_ms":2215,"pid":2061}
+{"ts":1798783174274,"event":"call","unit":"turn","seq":1,"attempt":4,"verdict":"wall","rc":1,"seconds":1,"rotations":5}
+{"ts":1798783174346,"event":"wall.hit","unit":"turn","seq":1,"rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783176804,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.1}
+{"ts":1798783176912,"event":"heal.verified","probes":1,"coalesced":true,"pid":2061,"seconds":3.3,"rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783177065,"event":"heal.lock_taken","waited_s":17,"pid":1397}
+{"ts":1798783177182,"event":"heal.begin","rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70","pid":1397}
+{"ts":1798783177241,"event":"heal.coalesced","waited_ms":17274,"pid":1397}
+{"ts":1798783177865,"event":"call","unit":"turn","seq":1,"attempt":4,"verdict":"wall","rc":1,"seconds":1,"rotations":5}
+{"ts":1798783177944,"event":"wall.hit","unit":"turn","seq":1,"rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783180072,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":2.8}
+{"ts":1798783180184,"event":"heal.verified","probes":1,"coalesced":true,"pid":1397,"seconds":3.0,"rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783180192,"event":"heal.lock_taken","waited_s":24,"pid":1177}
+{"ts":1798783180335,"event":"heal.begin","rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70","pid":1177}
+{"ts":1798783180381,"event":"heal.coalesced","waited_ms":24348,"pid":1177}
+{"ts":1798783181168,"event":"call","unit":"turn","seq":1,"attempt":3,"verdict":"wall","rc":1,"seconds":1,"rotations":5}
+{"ts":1798783181235,"event":"wall.hit","unit":"turn","seq":1,"rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783183127,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":2.7}
+{"ts":1798783183230,"event":"heal.verified","probes":1,"coalesced":true,"pid":1177,"seconds":2.9,"rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783183257,"event":"heal.lock_taken","waited_s":2,"pid":2668}
+{"ts":1798783183376,"event":"heal.begin","rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70","pid":2668}
+{"ts":1798783183425,"event":"heal.coalesced","waited_ms":2169,"pid":2668}
+{"ts":1798783186116,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":2.7}
+{"ts":1798783186223,"event":"heal.verified","probes":1,"coalesced":true,"pid":2668,"seconds":2.9,"rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783186232,"event":"heal.lock_taken","waited_s":198,"pid":28627}
+{"ts":1798783186362,"event":"heal.begin","rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70","pid":28627}
+{"ts":1798783186397,"event":"heal.coalesced","waited_ms":199125,"pid":28627}
+{"ts":1798783189292,"event":"call","unit":"turn","seq":1,"attempt":3,"verdict":"wall","rc":1,"seconds":6,"rotations":5}
+{"ts":1798783189378,"event":"wall.hit","unit":"turn","seq":1,"rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783189421,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.0}
+{"ts":1798783189522,"event":"heal.verified","probes":1,"coalesced":true,"pid":28627,"seconds":3.2,"rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783189779,"event":"heal.lock_taken","waited_s":208,"pid":27990}
+{"ts":1798783189857,"event":"heal.begin","rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70","pid":27990}
+{"ts":1798783189883,"event":"heal.coalesced","waited_ms":209036,"pid":27990}
+{"ts":1798783190426,"event":"call","unit":"turn","seq":1,"attempt":2,"verdict":"wall","rc":1,"seconds":1,"rotations":5}
+{"ts":1798783190492,"event":"wall.hit","unit":"turn","seq":1,"rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783193112,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.2}
+{"ts":1798783193190,"event":"call","unit":"turn","seq":1,"attempt":4,"verdict":"wall","rc":1,"seconds":7,"rotations":5}
+{"ts":1798783193264,"event":"heal.verified","probes":1,"coalesced":true,"pid":27990,"seconds":3.4,"rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783193265,"event":"wall.hit","unit":"turn","seq":1,"rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783193280,"event":"heal.lock_taken","waited_s":0,"pid":3332}
+{"ts":1798783193372,"event":"heal.begin","rotations":5,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70","pid":3332}
+{"ts":1798783193494,"event":"heal.pass","pass":1,"passes":3,"rotations":5,"exit_ip":"104.28.247.70","pid":3332}
+{"ts":1798783193564,"event":"rotation.wait.begin","baseline_count":5,"wait_s":600,"baseline_last":1798783168029,"burned_ip":"104.28.247.70","exit_ip":"104.28.247.70"}
+{"ts":1798783268824,"event":"rotation.observed","from":5,"to":6,"waited_s":73,"exit_ip":"104.28.247.68","transport":"WARP built-in (MASQUE)"}
+{"ts":1798783268831,"event":"bounce.begin"}
+{"ts":1798783269191,"event":"rotation.detected","source":"during_turn","seq":1,"attempt":2,"count_before":5,"count_after":6,"exit_ip":"104.28.247.68","transport":"WARP built-in (MASQUE)"}
+{"ts":1798783269379,"event":"call","unit":"turn","seq":1,"attempt":2,"verdict":"other","rc":1,"seconds":76,"rotations":6}
+{"ts":1798783269394,"event":"call.retry","unit":"turn","seq":1,"reason":"other","settle_s":5}
+{"ts":1798783271395,"event":"app.stop"}
+{"ts":1798783271552,"event":"app.launch","display":":99"}
+{"ts":1798783276967,"event":"service.alive","url":"http://127.0.0.1:49374","waited_s":5}
+{"ts":1798783277023,"event":"gateway.unhealthy","http_code":"000","waited_s":5}
+{"ts":1798783282240,"event":"gateway.unhealthy","http_code":"000","waited_s":10}
+{"ts":1798783287408,"event":"gateway.unhealthy","http_code":"000","waited_s":15}
+{"ts":1798783293150,"event":"gateway.ready","port":13430,"waited_s":20,"http_code":200}
+{"ts":1798783293308,"event":"egress.routing","waited_s":20,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.68"}
+{"ts":1798783293326,"event":"service.ready","waited_s":20}
+{"ts":1798783293454,"event":"bounce.done","seconds":24.6}
+{"ts":1798783297091,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.6}
+{"ts":1798783297240,"event":"heal.verified","probes":1,"seconds":103.9,"rotations":6,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.68","pid":3332}
+{"ts":1798783297250,"event":"call.failed","unit":"turn","seq":1,"verdict":"wall","consecutive_fails":1,"attempts":5}
+{"ts":1798783297359,"event":"heal.lock_taken","waited_s":119,"pid":2463}
+{"ts":1798783297638,"event":"heal.begin","rotations":6,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.68","pid":2463}
+{"ts":1798783297666,"event":"heal.coalesced","waited_ms":119709,"pid":2463}
+{"ts":1798783300738,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.1}
+{"ts":1798783300900,"event":"heal.verified","probes":1,"coalesced":true,"pid":2463,"seconds":3.4,"rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783300906,"event":"call.failed","unit":"turn","seq":1,"verdict":"wall","consecutive_fails":1,"attempts":5}
+{"ts":1798783301238,"event":"heal.lock_taken","waited_s":316,"pid":28260}
+{"ts":1798783301320,"event":"heal.begin","rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70","pid":28260}
+{"ts":1798783301371,"event":"heal.coalesced","waited_ms":317482,"pid":28260}
+{"ts":1798783304411,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.0}
+{"ts":1798783304524,"event":"heal.verified","probes":1,"coalesced":true,"pid":28260,"seconds":3.2,"rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783304537,"event":"heal.lock_taken","waited_s":139,"pid":1652}
+{"ts":1798783304673,"event":"heal.begin","rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70","pid":1652}
+{"ts":1798783304762,"event":"heal.coalesced","waited_ms":139697,"pid":1652}
+{"ts":1798783307608,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":2.8}
+{"ts":1798783307723,"event":"heal.verified","probes":1,"coalesced":true,"pid":1652,"seconds":3.1,"rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783307916,"event":"heal.lock_taken","waited_s":133,"pid":2259}
+{"ts":1798783308074,"event":"heal.begin","rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70","pid":2259}
+{"ts":1798783308161,"event":"heal.coalesced","waited_ms":133800,"pid":2259}
+{"ts":1798783311620,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.4}
+{"ts":1798783311732,"event":"heal.verified","probes":1,"coalesced":true,"pid":2259,"seconds":3.7,"rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783311737,"event":"call.failed","unit":"turn","seq":1,"verdict":"wall","consecutive_fails":1,"attempts":5}
+{"ts":1798783311943,"event":"heal.lock_taken","waited_s":122,"pid":3019}
+{"ts":1798783312048,"event":"heal.begin","rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70","pid":3019}
+{"ts":1798783312077,"event":"heal.coalesced","waited_ms":122682,"pid":3019}
+{"ts":1798783314957,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":2.9}
+{"ts":1798783315084,"event":"heal.verified","probes":1,"coalesced":true,"pid":3019,"seconds":3.0,"rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783315997,"event":"heal.lock_taken","waited_s":125,"pid":3190}
+{"ts":1798783316091,"event":"heal.begin","rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70","pid":3190}
+{"ts":1798783316122,"event":"heal.coalesced","waited_ms":125616,"pid":3190}
+{"ts":1798783319208,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.1}
+{"ts":1798783319313,"event":"heal.verified","probes":1,"coalesced":true,"pid":3190,"seconds":3.2,"rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783445477,"event":"rotation.detected","source":"during_turn","seq":1,"attempt":2,"count_before":6,"count_after":7,"exit_ip":"104.28.247.70","transport":"WARP built-in (MASQUE)"}
+{"ts":1798783445513,"event":"call","unit":"turn","seq":1,"attempt":2,"verdict":"ok","rc":0,"seconds":171,"rotations":7}
+{"ts":1798783461645,"event":"call","unit":"turn","seq":2,"attempt":1,"verdict":"ok","rc":0,"seconds":150,"rotations":7}
+{"ts":1798783462786,"event":"call","unit":"turn","seq":3,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":7}
+{"ts":1798783462883,"event":"wall.hit","unit":"turn","seq":3,"rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783462903,"event":"heal.lock_taken","waited_s":0,"pid":17107}
+{"ts":1798783463031,"event":"heal.begin","rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70","pid":17107}
+{"ts":1798783463155,"event":"heal.pass","pass":1,"passes":3,"rotations":7,"exit_ip":"104.28.247.70","pid":17107}
+{"ts":1798783463185,"event":"rotation.wait.begin","baseline_count":7,"wait_s":600,"baseline_last":1798783299373,"burned_ip":"104.28.247.70","exit_ip":"104.28.247.70"}
+{"ts":1798783468866,"event":"call","unit":"turn","seq":2,"attempt":1,"verdict":"ok","rc":0,"seconds":168,"rotations":7}
+{"ts":1798783469363,"event":"call","unit":"turn","seq":1,"attempt":3,"verdict":"ok","rc":0,"seconds":150,"rotations":7}
+{"ts":1798783470253,"event":"call","unit":"turn","seq":3,"attempt":1,"verdict":"wall","rc":1,"seconds":2,"rotations":7}
+{"ts":1798783470348,"event":"wall.hit","unit":"turn","seq":3,"rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783470690,"event":"call","unit":"turn","seq":2,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":7}
+{"ts":1798783470758,"event":"wall.hit","unit":"turn","seq":2,"rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783479898,"event":"call","unit":"turn","seq":1,"attempt":4,"verdict":"ok","rc":0,"seconds":164,"rotations":7}
+{"ts":1798783481315,"event":"call","unit":"turn","seq":2,"attempt":1,"verdict":"wall","rc":1,"seconds":2,"rotations":7}
+{"ts":1798783481393,"event":"wall.hit","unit":"turn","seq":2,"rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783503735,"event":"call","unit":"turn","seq":1,"attempt":3,"verdict":"ok","rc":0,"seconds":196,"rotations":7}
+{"ts":1798783505166,"event":"call","unit":"turn","seq":2,"attempt":1,"verdict":"wall","rc":1,"seconds":2,"rotations":7}
+{"ts":1798783505300,"event":"wall.hit","unit":"turn","seq":2,"rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783509129,"event":"call","unit":"turn","seq":1,"attempt":2,"verdict":"ok","rc":0,"seconds":205,"rotations":7}
+{"ts":1798783510411,"event":"call","unit":"turn","seq":2,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":7}
+{"ts":1798783510545,"event":"wall.hit","unit":"turn","seq":2,"rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783521662,"event":"rotation.detected","source":"during_turn","seq":2,"attempt":1,"count_before":6,"count_after":7,"exit_ip":"104.28.247.70","transport":"WARP built-in (MASQUE)"}
+{"ts":1798783521714,"event":"call","unit":"turn","seq":2,"attempt":1,"verdict":"ok","rc":0,"seconds":224,"rotations":7}
+{"ts":1798783522951,"event":"call","unit":"turn","seq":3,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":7}
+{"ts":1798783523096,"event":"wall.hit","unit":"turn","seq":3,"rotations":7,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.70"}
+{"ts":1798783582364,"event":"rotation.observed","from":7,"to":8,"waited_s":113,"exit_ip":"104.28.247.68","transport":"WARP built-in (MASQUE)"}
+{"ts":1798783582371,"event":"bounce.begin"}
+{"ts":1798783582830,"event":"rotation.detected","source":"during_turn","seq":2,"attempt":1,"count_before":7,"count_after":8,"exit_ip":"104.28.247.68","transport":"WARP built-in (MASQUE)"}
+{"ts":1798783583138,"event":"call","unit":"turn","seq":2,"attempt":1,"verdict":"other","rc":1,"seconds":137,"rotations":8}
+{"ts":1798783583146,"event":"call.retry","unit":"turn","seq":2,"reason":"other","settle_s":5}
+{"ts":1798783585078,"event":"app.stop"}
+{"ts":1798783585222,"event":"app.launch","display":":99"}
+{"ts":1798783590667,"event":"service.alive","url":"http://127.0.0.1:49374","waited_s":5}
+{"ts":1798783590724,"event":"gateway.unhealthy","http_code":"000","waited_s":5}
+{"ts":1798783595906,"event":"gateway.unhealthy","http_code":"000","waited_s":10}
+{"ts":1798783601076,"event":"gateway.unhealthy","http_code":"000","waited_s":15}
+{"ts":1798783606378,"event":"gateway.unhealthy","http_code":"000","waited_s":20}
+{"ts":1798783611575,"event":"gateway.unhealthy","http_code":"000","waited_s":25}
+{"ts":1798783616758,"event":"gateway.unhealthy","http_code":"000","waited_s":30}
+{"ts":1798783622074,"event":"gateway.unhealthy","http_code":"000","waited_s":35}
+{"ts":1798783627291,"event":"gateway.unhealthy","http_code":"000","waited_s":40}
+{"ts":1798783632471,"event":"gateway.unhealthy","http_code":"000","waited_s":45}
+{"ts":1798783637774,"event":"gateway.ready","port":13430,"waited_s":50,"http_code":200}
+{"ts":1798783637905,"event":"egress.routing","waited_s":50,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.68"}
+{"ts":1798783637913,"event":"service.ready","waited_s":50}
+{"ts":1798783638024,"event":"bounce.done","seconds":55.6}
+{"ts":1798783641057,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.0}
+{"ts":1798783641308,"event":"heal.verified","probes":1,"seconds":178.3,"rotations":8,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.68","pid":17107}
+{"ts":1798783641347,"event":"heal.lock_taken","waited_s":159,"pid":22828}
+{"ts":1798783641490,"event":"heal.begin","rotations":8,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.68","pid":22828}
+{"ts":1798783641515,"event":"heal.coalesced","waited_ms":160108,"pid":22828}
+{"ts":1798783644272,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":2.7}
+{"ts":1798783644381,"event":"heal.verified","probes":1,"coalesced":true,"pid":22828,"seconds":2.9,"rotations":9,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.68"}
+{"ts":1798783644391,"event":"heal.lock_taken","waited_s":173,"pid":19355}
+{"ts":1798783644545,"event":"heal.begin","rotations":9,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.68","pid":19355}
+{"ts":1798783644625,"event":"heal.coalesced","waited_ms":174250,"pid":19355}
+{"ts":1798783647490,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":2.8}
+{"ts":1798783647603,"event":"heal.verified","probes":1,"coalesced":true,"pid":19355,"seconds":3.1,"rotations":9,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.68"}
+{"ts":1798783647741,"event":"heal.lock_taken","waited_s":176,"pid":19520}
+{"ts":1798783647880,"event":"heal.begin","rotations":9,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.247.68","pid":19520}
+{"ts":1798783647909,"event":"heal.coalesced","waited_ms":177138,"pid":19520}
+{"ts":1798783648807,"event":"probe","phase":"heal","pass":1,"verdict":"wall","rc":1,"seconds":0.9,"out_bytes":0}
+{"ts":1798783648812,"event":"heal.coalesced_probe_failed","verdict":"wall","pid":19520}
+{"ts":1798783648888,"event":"heal.pass","pass":2,"passes":3,"rotations":9,"exit_ip":"104.28.247.68","pid":19520}
+{"ts":1798783648892,"event":"bounce.begin"}
+{"ts":1798783649239,"event":"rotation.detected","source":"during_turn","seq":2,"attempt":1,"count_before":8,"count_after":9,"exit_ip":"104.28.247.68","transport":"WARP built-in (MASQUE)"}
+{"ts":1798783649256,"event":"rotation.detected","source":"during_turn","seq":3,"attempt":2,"count_before":8,"count_after":9,"exit_ip":"104.28.247.68","transport":"WARP built-in (MASQUE)"}
+{"ts":1798783649472,"event":"call","unit":"turn","seq":2,"attempt":1,"verdict":"other","rc":1,"seconds":61,"rotations":9}
+{"ts":1798783649473,"event":"call","unit":"turn","seq":2,"attempt":2,"verdict":"other","rc":1,"seconds":5,"rotations":9}
+{"ts":1798783649481,"event":"call.retry","unit":"turn","seq":2,"reason":"other","settle_s":5}
+{"ts":1798783649486,"event":"call","unit":"turn","seq":3,"attempt":2,"verdict":"other","rc":1,"seconds":8,"rotations":9}
+{"ts":1798783649519,"event":"call.retry","unit":"turn","seq":3,"reason":"other","settle_s":5}
+{"ts":1798783649580,"event":"call","unit":"turn","seq":3,"attempt":2,"verdict":"other","rc":1,"seconds":2,"rotations":9}
+{"ts":1798783649585,"event":"call.retry","unit":"turn","seq":3,"reason":"other","settle_s":5}
+{"ts":1798783651658,"event":"app.stop"}
+{"ts":1798783651817,"event":"app.launch","display":":99"}
+{"ts":1798783657256,"event":"service.alive","url":"http://127.0.0.1:49374","waited_s":5}
+{"ts":1798783657316,"event":"gateway.unhealthy","http_code":"000","waited_s":5}
+{"ts":1798783662515,"event":"gateway.unhealthy","http_code":"000","waited_s":10}
+{"ts":1798783667756,"event":"gateway.unhealthy","http_code":"000","waited_s":15}
+{"ts":1798783672935,"event":"gateway.unhealthy","http_code":"000","waited_s":20}
+{"ts":1798783678147,"event":"gateway.unhealthy","http_code":"000","waited_s":25}
+{"ts":1798783683508,"event":"gateway.unhealthy","http_code":"000","waited_s":30}
+{"ts":1798783688694,"event":"gateway.unhealthy","http_code":"000","waited_s":35}
+{"ts":1798783693912,"event":"gateway.unhealthy","http_code":"000","waited_s":40}
+{"ts":1798783699210,"event":"gateway.unhealthy","http_code":"000","waited_s":45}
+{"ts":1798783704425,"event":"gateway.unhealthy","http_code":"000","waited_s":50}
+{"ts":1798783709692,"event":"gateway.unhealthy","http_code":"000","waited_s":55}
+{"ts":1798783714986,"event":"gateway.unhealthy","http_code":"000","waited_s":60}
+{"ts":1798783720178,"event":"gateway.unhealthy","http_code":"000","waited_s":65}
+{"ts":1798783725387,"event":"gateway.unhealthy","http_code":"000","waited_s":70}
+{"ts":1798783730597,"event":"gateway.unhealthy","http_code":"000","waited_s":75}
+{"ts":1798783735624,"event":"call","unit":"turn","seq":2,"attempt":2,"verdict":"other","rc":1,"seconds":81,"rotations":9}
+{"ts":1798783735799,"event":"gateway.unhealthy","http_code":"000","waited_s":80}
+{"ts":1798783739393,"event":"call","unit":"turn","seq":3,"attempt":2,"verdict":"other","rc":1,"seconds":85,"rotations":9}
+{"ts":1798783740991,"event":"gateway.unhealthy","http_code":"000","waited_s":85}
+{"ts":1798783743919,"event":"call","unit":"turn","seq":3,"attempt":2,"verdict":"other","rc":1,"seconds":89,"rotations":9}
+{"ts":1798783746204,"event":"gateway.unhealthy","http_code":"000","waited_s":90}
+{"ts":1798783751408,"event":"gateway.unhealthy","http_code":"000","waited_s":95}
+{"ts":1798783756635,"event":"gateway.unhealthy","http_code":"000","waited_s":100}
+{"ts":1798783761889,"event":"gateway.unhealthy","http_code":"000","waited_s":105}
+{"ts":1798783767092,"event":"gateway.unhealthy","http_code":"000","waited_s":110}
+{"ts":1798783772291,"event":"gateway.unhealthy","http_code":"000","waited_s":115}
+{"ts":1798783777640,"event":"gateway.unhealthy","http_code":"000","waited_s":120}
+{"ts":1798783782930,"event":"gateway.ready","port":13430,"waited_s":125,"http_code":200}
+{"ts":1798783783003,"event":"egress.routing","waited_s":125,"transport":"Direct","exit_ip":"47.57.232.232"}
+{"ts":1798783783006,"event":"service.ready","waited_s":125}
+{"ts":1798783783049,"event":"bounce.done","seconds":134.1}
+{"ts":1798783783938,"event":"probe","phase":"heal","pass":2,"verdict":"wall","rc":1,"seconds":0.9,"out_bytes":0}
+{"ts":1798783783973,"event":"rotation.wait.begin","baseline_count":9,"wait_s":600,"baseline_last":1798783643736,"burned_ip":"104.28.247.68","exit_ip":"47.57.232.232"}
+{"ts":1798783783978,"event":"rotation.already_done","baseline_count":9,"burned_ip":"104.28.247.68","exit_ip":"47.57.232.232"}
+{"ts":1798783784052,"event":"heal.pass","pass":3,"passes":3,"rotations":10,"exit_ip":"47.57.232.232","pid":19520}
+{"ts":1798783784057,"event":"bounce.begin"}
+{"ts":1798783786542,"event":"app.stop"}
+{"ts":1798783786699,"event":"app.launch","display":":99"}
+{"ts":1798783792164,"event":"service.alive","url":"http://127.0.0.1:49374","waited_s":5}
+{"ts":1798783792284,"event":"gateway.ready","port":13430,"waited_s":5,"http_code":200}
+{"ts":1798783792356,"event":"egress.routing","waited_s":5,"transport":"Direct","exit_ip":"47.57.232.232"}
+{"ts":1798783792360,"event":"service.ready","waited_s":5}
+{"ts":1798783792403,"event":"bounce.done","seconds":8.3}
+{"ts":1798783796385,"event":"probe","phase":"heal","pass":3,"verdict":"ok","rc":0,"seconds":4.0}
+{"ts":1798783796504,"event":"heal.verified","probes":2,"seconds":148.6,"rotations":10,"transport":"Direct","exit_ip":"47.57.232.232","pid":19520}
+{"ts":1798783796636,"event":"heal.lock_taken","waited_s":57,"pid":22681}
+{"ts":1798783796800,"event":"heal.begin","rotations":10,"transport":"Direct","exit_ip":"47.57.232.232","pid":22681}
+{"ts":1798783796827,"event":"heal.coalesced","waited_ms":57420,"pid":22681}
+{"ts":1798783797495,"event":"call","unit":"turn","seq":2,"attempt":2,"verdict":"wall","rc":1,"seconds":1,"rotations":10}
+{"ts":1798783797566,"event":"wall.hit","unit":"turn","seq":2,"rotations":10,"transport":"Direct","exit_ip":"47.57.232.232"}
+{"ts":1798783799778,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":2.9}
+{"ts":1798783800005,"event":"heal.verified","probes":1,"coalesced":true,"pid":22681,"seconds":3.1,"rotations":10,"transport":"Direct","exit_ip":"47.57.232.232"}
+{"ts":1798783800205,"event":"heal.lock_taken","waited_s":56,"pid":22847}
+{"ts":1798783800386,"event":"heal.begin","rotations":10,"transport":"Direct","exit_ip":"47.57.232.232","pid":22847}
+{"ts":1798783800414,"event":"heal.coalesced","waited_ms":56472,"pid":22847}
+{"ts":1798783801054,"event":"call","unit":"turn","seq":3,"attempt":3,"verdict":"wall","rc":1,"seconds":0,"rotations":10}
+{"ts":1798783801125,"event":"wall.hit","unit":"turn","seq":3,"rotations":10,"transport":"Direct","exit_ip":"47.57.232.232"}
+{"ts":1798783803694,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.2}
+{"ts":1798783803811,"event":"heal.verified","probes":1,"coalesced":true,"pid":22847,"seconds":3.5,"rotations":10,"transport":"Direct","exit_ip":"47.57.232.232"}
+{"ts":1798783803948,"event":"heal.lock_taken","waited_s":68,"pid":22545}
+{"ts":1798783804193,"event":"heal.begin","rotations":10,"transport":"Direct","exit_ip":"47.57.232.232","pid":22545}
+{"ts":1798783804230,"event":"heal.coalesced","waited_ms":68590,"pid":22545}
+{"ts":1798783804875,"event":"call","unit":"turn","seq":3,"attempt":3,"verdict":"wall","rc":1,"seconds":1,"rotations":10}
+{"ts":1798783804962,"event":"wall.hit","unit":"turn","seq":3,"rotations":10,"transport":"Direct","exit_ip":"47.57.232.232"}
+{"ts":1798783807442,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.2}
+{"ts":1798783807589,"event":"heal.verified","probes":1,"coalesced":true,"pid":22545,"seconds":3.5,"rotations":10,"transport":"Direct","exit_ip":"47.57.232.232"}
+{"ts":1798783807716,"event":"heal.lock_taken","waited_s":10,"pid":24413}
+{"ts":1798783808027,"event":"heal.begin","rotations":10,"transport":"Direct","exit_ip":"47.57.232.232","pid":24413}
+{"ts":1798783808065,"event":"heal.coalesced","waited_ms":10482,"pid":24413}
+{"ts":1798783809151,"event":"call","unit":"turn","seq":2,"attempt":3,"verdict":"wall","rc":1,"seconds":1,"rotations":10}
+{"ts":1798783809377,"event":"probe","phase":"heal","pass":1,"verdict":"wall","rc":1,"seconds":1.2,"out_bytes":0}
+{"ts":1798783809415,"event":"heal.coalesced_probe_failed","verdict":"wall","pid":24413}
+{"ts":1798783809537,"event":"wall.hit","unit":"turn","seq":2,"rotations":10,"transport":"Direct","exit_ip":"47.57.232.232"}
+{"ts":1798783809664,"event":"heal.pass","pass":2,"passes":3,"rotations":10,"exit_ip":"47.57.232.232","pid":24413}
+{"ts":1798783809723,"event":"bounce.begin"}
+{"ts":1798783812880,"event":"app.stop"}
+{"ts":1798783813043,"event":"app.launch","display":":99"}
+{"ts":1798783818494,"event":"service.alive","url":"http://127.0.0.1:49374","waited_s":5}
+{"ts":1798783818630,"event":"gateway.ready","port":13430,"waited_s":5,"http_code":200}
+{"ts":1798783818699,"event":"egress.routing","waited_s":5,"transport":"Direct","exit_ip":"47.57.232.232"}
+{"ts":1798783818702,"event":"service.ready","waited_s":5}
+{"ts":1798783818746,"event":"bounce.done","seconds":9.1}
+{"ts":1798783820367,"event":"probe","phase":"heal","pass":2,"verdict":"wall","rc":1,"seconds":1.6,"out_bytes":0}
+{"ts":1798783820459,"event":"rotation.wait.begin","baseline_count":10,"wait_s":600,"baseline_last":1798783781171,"burned_ip":"47.57.232.232","exit_ip":"47.57.232.232"}
+{"ts":1798783989066,"event":"rotation.observed","from":10,"to":11,"waited_s":163,"exit_ip":"2a09:bac5:3984:2e1e::498:22","transport":"WARP built-in (WireGuard)"}
+{"ts":1798783989145,"event":"heal.pass","pass":3,"passes":3,"rotations":11,"exit_ip":"2a09:bac5:3984:2e1e::498:22","pid":24413}
+{"ts":1798783989150,"event":"bounce.begin"}
+{"ts":1798783991728,"event":"app.stop"}
+{"ts":1798783991907,"event":"app.launch","display":":99"}
+{"ts":1798783997371,"event":"service.alive","url":"http://127.0.0.1:49374","waited_s":5}
+{"ts":1798783997442,"event":"gateway.unhealthy","http_code":"000","waited_s":5}
+{"ts":1798784002624,"event":"gateway.unhealthy","http_code":"000","waited_s":10}
+{"ts":1798784007807,"event":"gateway.unhealthy","http_code":"000","waited_s":15}
+{"ts":1798784012999,"event":"gateway.unhealthy","http_code":"000","waited_s":20}
+{"ts":1798784018212,"event":"gateway.unhealthy","http_code":"000","waited_s":25}
+{"ts":1798784023400,"event":"gateway.unhealthy","http_code":"000","waited_s":30}
+{"ts":1798784028711,"event":"gateway.ready","port":13430,"waited_s":35,"http_code":200}
+{"ts":1798784028810,"event":"egress.routing","waited_s":35,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3984:2e1e::498:22"}
+{"ts":1798784028814,"event":"service.ready","waited_s":35}
+{"ts":1798784028859,"event":"bounce.done","seconds":39.7}
+{"ts":1798784032161,"event":"probe","phase":"heal","pass":3,"verdict":"ok","rc":0,"seconds":3.3}
+{"ts":1798784032287,"event":"heal.verified","probes":2,"seconds":224.4,"rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","pid":24413}
+{"ts":1798784032483,"event":"heal.lock_taken","waited_s":507,"pid":3008}
+{"ts":1798784032692,"event":"heal.begin","rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","pid":3008}
+{"ts":1798784032726,"event":"heal.coalesced","waited_ms":509614,"pid":3008}
+{"ts":1798784035768,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.0}
+{"ts":1798784035885,"event":"heal.verified","probes":1,"coalesced":true,"pid":3008,"seconds":3.3,"rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798784036008,"event":"heal.lock_taken","waited_s":230,"pid":25202}
+{"ts":1798784036156,"event":"heal.begin","rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","pid":25202}
+{"ts":1798784036192,"event":"heal.coalesced","waited_ms":231215,"pid":25202}
+{"ts":1798784040670,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":4.5}
+{"ts":1798784040801,"event":"heal.verified","probes":1,"coalesced":true,"pid":25202,"seconds":4.7,"rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798784041168,"event":"heal.lock_taken","waited_s":390,"pid":19620}
+{"ts":1798784041288,"event":"heal.begin","rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","pid":19620}
+{"ts":1798784041316,"event":"heal.coalesced","waited_ms":391737,"pid":19620}
+{"ts":1798784044461,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.1}
+{"ts":1798784044609,"event":"heal.verified","probes":1,"coalesced":true,"pid":19620,"seconds":3.3,"rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798784044678,"event":"heal.lock_taken","waited_s":234,"pid":25598}
+{"ts":1798784044858,"event":"heal.begin","rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","pid":25598}
+{"ts":1798784044910,"event":"heal.coalesced","waited_ms":235181,"pid":25598}
+{"ts":1798784047971,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.0}
+{"ts":1798784048176,"event":"heal.verified","probes":1,"coalesced":true,"pid":25598,"seconds":3.3,"rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798784048829,"event":"heal.lock_taken","waited_s":536,"pid":31681}
+{"ts":1798784048965,"event":"heal.begin","rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","pid":31681}
+{"ts":1798784048996,"event":"heal.coalesced","waited_ms":538434,"pid":31681}
+{"ts":1798784052041,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.0}
+{"ts":1798784052159,"event":"heal.verified","probes":1,"coalesced":true,"pid":31681,"seconds":3.2,"rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798784052231,"event":"heal.lock_taken","waited_s":250,"pid":24836}
+{"ts":1798784052512,"event":"heal.begin","rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","pid":24836}
+{"ts":1798784052542,"event":"heal.coalesced","waited_ms":251399,"pid":24836}
+{"ts":1798784055714,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":3.2}
+{"ts":1798784055846,"event":"heal.verified","probes":1,"coalesced":true,"pid":24836,"seconds":3.4,"rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798784056841,"event":"heal.lock_taken","waited_s":549,"pid":30057}
+{"ts":1798784056980,"event":"heal.begin","rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","pid":30057}
+{"ts":1798784057013,"event":"heal.coalesced","waited_ms":551678,"pid":30057}
+{"ts":1798784059733,"event":"probe","phase":"heal","pass":1,"verdict":"ok","rc":0,"seconds":2.7}
+{"ts":1798784059840,"event":"heal.verified","probes":1,"coalesced":true,"pid":30057,"seconds":2.9,"rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798784109951,"event":"call","unit":"turn","seq":2,"attempt":3,"verdict":"ok","rc":0,"seconds":77,"rotations":12}
+{"ts":1798784203822,"event":"call","unit":"turn","seq":3,"attempt":4,"verdict":"ok","rc":0,"seconds":163,"rotations":12}
+{"ts":1798784204629,"event":"call","unit":"turn","seq":2,"attempt":2,"verdict":"ok","rc":0,"seconds":152,"rotations":12}
+{"ts":1798784206771,"event":"call","unit":"turn","seq":2,"attempt":2,"verdict":"ok","rc":0,"seconds":162,"rotations":12}
+{"ts":1798784231863,"event":"call","unit":"turn","seq":3,"attempt":2,"verdict":"ok","rc":0,"seconds":196,"rotations":12}
+{"ts":1798784269503,"event":"call","unit":"turn","seq":3,"attempt":1,"verdict":"ok","rc":0,"seconds":160,"rotations":12}
+{"ts":1798784277833,"event":"call","unit":"turn","seq":2,"attempt":4,"verdict":"ok","rc":0,"seconds":229,"rotations":12}
+{"ts":1798784357163,"event":"call","unit":"turn","seq":4,"attempt":1,"verdict":"ok","rc":0,"seconds":88,"rotations":12}
+{"ts":1798784385856,"event":"call","unit":"turn","seq":2,"attempt":2,"verdict":"ok","rc":0,"seconds":326,"rotations":12}
+{"ts":1798784400407,"event":"call","unit":"turn","seq":3,"attempt":1,"verdict":"ok","rc":0,"seconds":196,"rotations":12}
+{"ts":1798784404540,"event":"call","unit":"turn","seq":4,"attempt":1,"verdict":"ok","rc":0,"seconds":173,"rotations":12}
+{"ts":1798784448860,"event":"call","unit":"turn","seq":3,"attempt":1,"verdict":"ok","rc":0,"seconds":171,"rotations":12}
+{"ts":1798784467228,"event":"call","unit":"turn","seq":3,"attempt":4,"verdict":"ok","rc":0,"seconds":411,"rotations":12}
+{"ts":1798784477378,"event":"call","unit":"turn","seq":5,"attempt":1,"verdict":"ok","rc":0,"seconds":120,"rotations":12}
+{"ts":1798784479328,"event":"call","unit":"turn","seq":3,"attempt":1,"verdict":"ok","rc":0,"seconds":273,"rotations":12}
+{"ts":1798784491740,"event":"call","unit":"turn","seq":4,"attempt":1,"verdict":"ok","rc":0,"seconds":288,"rotations":12}
+{"ts":1798784522133,"event":"call","unit":"turn","seq":6,"attempt":1,"verdict":"ok","rc":0,"seconds":45,"rotations":12}
+{"ts":1798784556480,"event":"call","unit":"turn","seq":5,"attempt":1,"verdict":"ok","rc":0,"seconds":152,"rotations":12}
+{"ts":1798784571300,"event":"call","unit":"turn","seq":4,"attempt":1,"verdict":"ok","rc":0,"seconds":171,"rotations":12}
+{"ts":1798784623220,"event":"call","unit":"turn","seq":6,"attempt":1,"verdict":"ok","rc":0,"seconds":67,"rotations":12}
+{"ts":1798784640053,"event":"call","unit":"turn","seq":4,"attempt":1,"verdict":"ok","rc":0,"seconds":191,"rotations":12}
+{"ts":1798784641458,"event":"call","unit":"turn","seq":5,"attempt":1,"verdict":"ok","rc":0,"seconds":150,"rotations":12}
+{"ts":1798784696235,"event":"call","unit":"turn","seq":5,"attempt":1,"verdict":"ok","rc":0,"seconds":125,"rotations":12}
+{"ts":1798784716615,"event":"call","unit":"turn","seq":6,"attempt":1,"verdict":"ok","rc":0,"seconds":75,"rotations":12}
+{"ts":1798784731629,"event":"call","unit":"turn","seq":4,"attempt":1,"verdict":"ok","rc":0,"seconds":264,"rotations":12}
+{"ts":1798784731684,"event":"call","unit":"turn","seq":6,"attempt":1,"verdict":"ok","rc":0,"seconds":35,"rotations":12}
+{"ts":1798784731711,"event":"call","unit":"turn","seq":4,"attempt":1,"verdict":"ok","rc":0,"seconds":252,"rotations":12}
+{"ts":1798784732195,"event":"call","unit":"turn","seq":3,"attempt":1,"verdict":"ok","rc":0,"seconds":347,"rotations":12}
+{"ts":1798784831260,"event":"call","unit":"turn","seq":5,"attempt":1,"verdict":"ok","rc":0,"seconds":191,"rotations":12}
+{"ts":1798784905512,"event":"call","unit":"turn","seq":6,"attempt":1,"verdict":"ok","rc":0,"seconds":74,"rotations":12}
+{"ts":1798784925035,"event":"call","unit":"turn","seq":5,"attempt":1,"verdict":"ok","rc":0,"seconds":193,"rotations":12}
+{"ts":1798784953272,"event":"call","unit":"turn","seq":4,"attempt":1,"verdict":"ok","rc":0,"seconds":221,"rotations":12}
+{"ts":1798784984777,"event":"call","unit":"turn","seq":5,"attempt":1,"verdict":"ok","rc":0,"seconds":253,"rotations":12}
+{"ts":1798785141651,"event":"call","unit":"turn","seq":6,"attempt":1,"verdict":"ok","rc":0,"seconds":157,"rotations":12}
+{"ts":1798785142110,"event":"call","unit":"turn","seq":6,"attempt":1,"verdict":"ok","rc":0,"seconds":217,"rotations":12}
+{"ts":1798785308518,"event":"call","unit":"turn","seq":5,"attempt":1,"verdict":"ok","rc":0,"seconds":355,"rotations":12}
+{"ts":1798785309482,"event":"call","unit":"turn","seq":6,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":12}
+{"ts":1798785309550,"event":"wall.hit","unit":"turn","seq":6,"rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798785309565,"event":"heal.lock_taken","waited_s":0,"pid":499}
+{"ts":1798785309641,"event":"heal.begin","rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","pid":499}
+{"ts":1798785309750,"event":"heal.pass","pass":1,"passes":3,"rotations":12,"exit_ip":"2a09:bac5:3983:2646::3d0:3d","pid":499}
+{"ts":1798785309774,"event":"rotation.wait.begin","baseline_count":12,"wait_s":600,"baseline_last":1798784031418,"burned_ip":"2a09:bac5:3983:2646::3d0:3d","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}

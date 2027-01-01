@@ -40,7 +40,7 @@ set -uo pipefail
 #                             exit; when no exit has quota left, the provider's
 #                             retryAfterMs says when one will. The pause is
 #                             free (the attempt is retried afterwards) and is
-#                             capped by WAZI_QUOTA_PAUSE_MAX_S (4200; 0 = off).
+#                             capped by WAZI_QUOTA_PAUSE_MAX_S (5400 s; 0 = off).
 #   TASK_ARTIFACT_DIR    where logs/summaries land (default /tmp/wazi-task)
 #   TASK_CONTEXT_TAIL_CHARS  chars of previous turn output carried forward
 #                             (default 1500; 0 disables carry)
@@ -220,7 +220,7 @@ while [ "$turn" -le "$TASK_TURNS" ]; do
     state_before="$(egress_read state)"
     ip_before="$(printf '%s' "$state_before" | cut -d'|' -f3)"
     run_opencode_live "$model_in_use" "$TASK_BUDGET_MINUTES" \
-      "$prompt_file" "$turn_event_log" "$turn_error_log" || rc=$?
+      "$prompt_file" "$turn_event_log" "$turn_error_log" 8>&- || rc=$?   # the slot is the runner's, not the call's
     rift_turn_slot_release
     turn_elapsed=$(( $(date +%s) - turn_start ))
     [ "$turn_elapsed" -ge 0 ] || turn_elapsed=0   # a clock step back is not a negative duration

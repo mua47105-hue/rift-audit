@@ -1,0 +1,40 @@
+{"ts":1798780816926,"event":"run.begin","calls":3,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":4,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70","max_consecutive_failures":3}
+{"ts":1798780818856,"event":"run.begin","calls":3,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":4,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70","max_consecutive_failures":3}
+{"ts":1798780820809,"event":"run.begin","calls":3,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":4,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70","max_consecutive_failures":3}
+{"ts":1798780822945,"event":"run.begin","calls":3,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":4,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70","max_consecutive_failures":3}
+{"ts":1798780824921,"event":"run.begin","calls":3,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":4,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70","max_consecutive_failures":3}
+{"ts":1798780826849,"event":"run.begin","calls":3,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":4,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70","max_consecutive_failures":3}
+{"ts":1798780828967,"event":"run.begin","calls":3,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":4,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70","max_consecutive_failures":3}
+{"ts":1798780830876,"event":"run.begin","calls":3,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":4,"transport":"WARP built-in (MASQUE)","exit_ip":"104.28.215.70","max_consecutive_failures":3}
+{"ts":1798780928080,"event":"call","unit":"turn","seq":1,"attempt":1,"verdict":"ok","rc":0,"seconds":106,"rotations":4}
+{"ts":1798780945734,"event":"call","unit":"turn","seq":1,"attempt":1,"verdict":"ok","rc":0,"seconds":121,"rotations":4}
+{"ts":1798780961249,"event":"call","unit":"turn","seq":1,"attempt":1,"verdict":"ok","rc":0,"seconds":133,"rotations":4}
+{"ts":1798780984493,"event":"call","unit":"turn","seq":1,"attempt":1,"verdict":"ok","rc":0,"seconds":154,"rotations":4}
+{"ts":1798780985792,"event":"call","unit":"turn","seq":1,"attempt":1,"verdict":"ok","rc":0,"seconds":169,"rotations":4}
+{"ts":1798781006539,"event":"call","unit":"turn","seq":1,"attempt":1,"verdict":"ok","rc":0,"seconds":180,"rotations":4}
+{"ts":1798781007050,"event":"call","unit":"turn","seq":1,"attempt":1,"verdict":"ok","rc":0,"seconds":186,"rotations":4}
+{"ts":1798781070836,"event":"call","unit":"turn","seq":1,"attempt":1,"verdict":"ok","rc":0,"seconds":252,"rotations":4}
+{"ts":1798781079029,"event":"call","unit":"turn","seq":2,"attempt":1,"verdict":"ok","rc":0,"seconds":71,"rotations":4}
+{"ts":1798781094535,"event":"call","unit":"turn","seq":2,"attempt":1,"verdict":"ok","rc":0,"seconds":133,"rotations":4}
+{"ts":1798781097544,"event":"call","unit":"turn","seq":2,"attempt":1,"verdict":"ok","rc":0,"seconds":113,"rotations":4}
+{"ts":1798781099095,"event":"call","unit":"turn","seq":2,"attempt":1,"verdict":"ok","rc":0,"seconds":171,"rotations":4}
+{"ts":1798781110756,"event":"call","unit":"turn","seq":2,"attempt":1,"verdict":"ok","rc":0,"seconds":165,"rotations":4}
+{"ts":1798781146443,"event":"call","unit":"turn","seq":3,"attempt":1,"verdict":"ok","rc":0,"seconds":67,"rotations":4}
+{"ts":1798781146528,"event":"run.summary","unit":"turn","ok":3,"healed":0,"failed":0,"attempted":3,"calls":3,"rotations_start":4,"rotations_end":4,"elapsed_s":326,"stopped":false,"transient_retries":0}
+{"ts":1798781159869,"event":"call","unit":"turn","seq":3,"attempt":1,"verdict":"ok","rc":0,"seconds":65,"rotations":4}
+{"ts":1798781159950,"event":"run.summary","unit":"turn","ok":3,"healed":0,"failed":0,"attempted":3,"calls":3,"rotations_start":4,"rotations_end":4,"elapsed_s":331,"stopped":false,"transient_retries":0}
+{"ts":1798781169058,"event":"call","unit":"turn","seq":3,"attempt":1,"verdict":"ok","rc":0,"seconds":58,"rotations":4}
+{"ts":1798781169139,"event":"run.summary","unit":"turn","ok":3,"healed":0,"failed":0,"attempted":3,"calls":3,"rotations_start":4,"rotations_end":4,"elapsed_s":345,"stopped":false,"transient_retries":0}
+{"ts":1798781172114,"event":"call","unit":"turn","seq":2,"attempt":1,"verdict":"ok","rc":0,"seconds":166,"rotations":4}
+{"ts":1798781174183,"event":"call","unit":"turn","seq":3,"attempt":1,"verdict":"ok","rc":0,"seconds":77,"rotations":4}
+{"ts":1798781174262,"event":"run.summary","unit":"turn","ok":3,"healed":0,"failed":0,"attempted":3,"calls":3,"rotations_start":4,"rotations_end":4,"elapsed_s":344,"stopped":false,"transient_retries":0}
+{"ts":1798781186754,"event":"call","unit":"turn","seq":2,"attempt":1,"verdict":"ok","rc":0,"seconds":201,"rotations":4}
+{"ts":1798781216702,"event":"call","unit":"turn","seq":3,"attempt":1,"verdict":"ok","rc":0,"seconds":117,"rotations":4}
+{"ts":1798781216776,"event":"run.summary","unit":"turn","ok":3,"healed":0,"failed":0,"attempted":3,"calls":3,"rotations_start":4,"rotations_end":4,"elapsed_s":394,"stopped":false,"transient_retries":0}
+{"ts":1798781265346,"event":"call","unit":"turn","seq":3,"attempt":1,"verdict":"ok","rc":0,"seconds":93,"rotations":4}
+{"ts":1798781265430,"event":"run.summary","unit":"turn","ok":3,"healed":0,"failed":0,"attempted":3,"calls":3,"rotations_start":4,"rotations_end":4,"elapsed_s":439,"stopped":false,"transient_retries":0}
+{"ts":1798781332284,"event":"call","unit":"turn","seq":2,"attempt":1,"verdict":"ok","rc":0,"seconds":262,"rotations":4}
+{"ts":1798781385080,"event":"call","unit":"turn","seq":3,"attempt":1,"verdict":"ok","rc":0,"seconds":199,"rotations":4}
+{"ts":1798781385168,"event":"run.summary","unit":"turn","ok":3,"healed":0,"failed":0,"attempted":3,"calls":3,"rotations_start":4,"rotations_end":4,"elapsed_s":569,"stopped":false,"transient_retries":0}
+{"ts":1798781439183,"event":"call","unit":"turn","seq":3,"attempt":1,"verdict":"ok","rc":0,"seconds":107,"rotations":4}
+{"ts":1798781439267,"event":"run.summary","unit":"turn","ok":3,"healed":0,"failed":0,"attempted":3,"calls":3,"rotations_start":4,"rotations_end":4,"elapsed_s":621,"stopped":false,"transient_retries":0}

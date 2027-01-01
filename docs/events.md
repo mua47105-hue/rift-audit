@@ -103,7 +103,7 @@ ten minutes per pass.
 
 The agent runner then pauses the turn until the window resets
 (`run.quota_pause`, at most `TASK_QUOTA_PAUSES_PER_TURN` times, each
-pause capped by `WAZI_QUOTA_PAUSE_MAX_S`), and retries the turn for free
+pause capped by `WAZI_QUOTA_PAUSE_MAX_S`, 5400 s), and retries the turn for free
 afterwards. Without a `retryAfterMs` there is no pause and the turn
 fails as before.
 

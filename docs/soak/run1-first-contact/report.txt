@@ -1,0 +1,14 @@
+events: 40 over 622.3s
+counts: call=24, run.begin=8, run.summary=8
+heals: 0  (pairs overlapping in time: 0)
+bounces in total: 0; wall hits: 0
+calls that failed for a non-quota reason near a heal: 0
+workers seen: 0  turns ok: 0  turns lost: 0  free retries after a fresh exit: 0  retries after another runner's bounce: 0
+run.summary 1: ok=3 healed=0 failed=0 of 3 in 326s stopped=False transient_retries=0
+run.summary 2: ok=3 healed=0 failed=0 of 3 in 331s stopped=False transient_retries=0
+run.summary 3: ok=3 healed=0 failed=0 of 3 in 345s stopped=False transient_retries=0
+run.summary 4: ok=3 healed=0 failed=0 of 3 in 344s stopped=False transient_retries=0
+run.summary 5: ok=3 healed=0 failed=0 of 3 in 394s stopped=False transient_retries=0
+run.summary 6: ok=3 healed=0 failed=0 of 3 in 439s stopped=False transient_retries=0
+run.summary 7: ok=3 healed=0 failed=0 of 3 in 569s stopped=False transient_retries=0
+run.summary 8: ok=3 healed=0 failed=0 of 3 in 621s stopped=False transient_retries=0

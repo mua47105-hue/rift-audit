@@ -1,0 +1,14 @@
+events: 48 over 686.0s
+counts: app.launch=1, app.stop=1, bounce.begin=1, bounce.done=1, call=8, egress.routing=1, gateway.ready=1, gateway.unhealthy=11, heal.begin=1, heal.lock_taken=1, heal.pass=1, rotation.timeout=1, rotation.wait.begin=1, run.begin=8, service.alive=1, service.ready=1, wall.hit=8
+heals: 0  (pairs overlapping in time: 0)
+bounces in total: 1; wall hits: 8
+calls that failed for a non-quota reason near a heal: 0
+workers seen: 8  turns ok: 0  turns lost: 0  free retries after a fresh exit: 0  retries after another runner's bounce: 0
+  pid 5865: turns ok=0 lost=0 walls=1 retries=0 (collateral 0) fresh exits=0  running
+  pid 6095: turns ok=0 lost=0 walls=1 retries=0 (collateral 0) fresh exits=0  running
+  pid 6322: turns ok=0 lost=0 walls=1 retries=0 (collateral 0) fresh exits=0  running
+  pid 6523: turns ok=0 lost=0 walls=1 retries=0 (collateral 0) fresh exits=0  running
+  pid 6932: turns ok=0 lost=0 walls=1 retries=0 (collateral 0) fresh exits=0  running
+  pid 7176: turns ok=0 lost=0 walls=1 retries=0 (collateral 0) fresh exits=0  running
+  pid 7424: turns ok=0 lost=0 walls=1 retries=0 (collateral 0) fresh exits=0  running
+  pid 7718: turns ok=0 lost=0 walls=1 retries=0 (collateral 0) fresh exits=0  running

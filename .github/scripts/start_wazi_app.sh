@@ -386,7 +386,7 @@ probe_engine() {
   local out="/tmp/wazi-probe-$$.out" err="/tmp/wazi-probe-$$.err" rc cls verdict other
   local t0; t0="$(date +%s%3N)"
   timeout 120 "$OC_BIN" run --auto --archived --model "$WAZI_PROBE_MODEL" \
-    "Reply with exactly FC_OK and nothing else." \
+    "Reply with exactly FC_OK and nothing else." 9>&- \
     </dev/null >"$out" 2>"$err"
   rc=$?
   other=0

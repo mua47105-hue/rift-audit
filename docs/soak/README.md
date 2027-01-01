@@ -1,0 +1,94 @@
+# Running the quota runtime for real
+
+`scripts/soak_concurrent.sh <workers> <turns> <outdir>` starts that many
+`run_agent_task.sh` runners at once, two seconds apart. Each has its own
+small, real coding task (a CSV cleaner, a unit converter, a Roman numeral
+parser...) with tools, in its own directory; each turn is one agent run.
+All write to one events file, which `scripts/soak_report.py` reads back as
+one timeline. The owner's scenario: "five to ten sub-agents at the same
+time, so the quota is exhausted fast".
+
+All four runs below used the real Wazi app and the real free model
+(`opencode/deepseek-v4.1-flash-free#high`) in one Linux sandbox on
+2027-01-01. Every run's events are in its directory. The strict verifier
+(`scripts/events_evidence.py`) accepts run 1; it rejects run 2 for the
+two defects that run exposed (a coalesced heal's probe not counted in
+`heal.verified.probes`; a heal still open when the run was stopped) and
+run 3 because the run was stopped in the middle of a heal. The fixes are
+in the code; the recorded events are left as recorded.
+
+| Run | Code | Workers × turns | Result | What it showed |
+|---|---|---|---|---|
+| [1](run1-first-contact/) | before the load fixes | 8 × 3 | **8/8 passed**, 24 turns, 623 s | No wall at all: the exits had quota. Nothing to learn about healing. |
+| [2](run2-before-load-fixes/) | before the load fixes | 8 × 6 | stopped after 39 min; **0/8 finished**; 5–6 turns done per worker; **3 turns lost** | The load fixes below, one after another. |
+| [3](run3-pool-empty/) | healer fixes only | 8 × 6 | stopped after 13 min | The free tier is an hourly window; every exit was spent. |
+| [4](run4-after/) | all fixes | 8 × 6 | see below | |
+
+## Run 2: what eight workers did to the runtime
+
+33 wall hits, 36 heals, 9 bounces, 478 events over 39 minutes.
+
+- **The lock worked.** Seven workers hit the wall within 15 s (the
+  eighth's turn died under the first bounce). One healed; the others
+  waited (the longest 317 s) and then each only probed: `heal.coalesced`
+  33 times, zero pairs of heals overlapping in time.
+- **The multi-pass heal earned its keep.** The first heal took three
+  passes and 171 s: the first new exit was burned too, and so was the
+  second.
+- **Three turns were lost while every heal succeeded.** Each wall hit used
+  one of four attempts. At 323.6 s a heal verified; in the same tenth of a
+  second the turn that had asked for it was marked `call.failed`. Two of
+  the heals in between were coalesced probes on the exit that turn had
+  just burned (`heal.verified coalesced=true` on `104.28.247.70`, three
+  times in a row).
+- **The second pass bounced back onto a burned exit** (heal 1): the wait
+  after a failed probe compared against the exit the pass had started on.
+- **Every bounce killed the turns in flight.** A worker lost 137 s of a
+  turn at 609 s. Its retry went out 5 s later, into the 55 s in which the
+  gateway refused tunnels, and died too.
+
+Each of these became a harness case that failed first
+(`scripts/test_quota_heal.sh`), then a fix.
+
+## Run 3: the hour
+
+The engine's failure event for the wall carries `retryAfterMs`. In run 2
+it said 3,664,000 to 4,441,000 ms — **61 to 74 minutes**
+([the numbers](run2-before-load-fixes/retryAfterMs.txt)). The free tier
+is a window of about an hour per exit, and the app can reach a small pool
+of exits (in its own log: `104.28.215.68`, `.69`, `104.28.247.68`, `.69`,
+`.70`, two WireGuard IPv6 exits, and the sandbox's direct address). With
+eight workers on them, every exit was spent within the hour.
+
+The app writes its own exit searches to its log. Each candidate gets a
+verdict (`rotate` = burned, `ok` = healthy); a search ends with
+`rotation finished { healthy: true | false }`. During run 3 a search
+ended `healthy: false` (read in the app's log at 14:39; that log file was
+overwritten by the next restart before it was saved, so it is not in
+this directory), and no rotation came for the next eleven minutes,
+although seven wall-hitting probes were sent through the engine. The
+detector that reads this log is exercised live in run 4: its events
+record two `rotation.stalled` events with
+`reason=app_search_unhealthy`.
+
+The runtime then did the wrong things, twice: the heal waited the full
+600 s for a rotation that was not coming, and after its bounce every
+candidate was burned again. The right response to "no exit has quota" is
+to wait for a window to reset, not to bounce.
+
+## What changed after runs 2 and 3
+
+| Behaviour | Before | After |
+|---|---|---|
+| A turn hits the wall again and again, each heal onto a new exit | the fourth wall failed the turn | the attempt does not count while the turn has spent under `TASK_HEAL_TIME_BUDGET_S` (900 s) on heals |
+| Another runner's heal ended on the exit this runner burned | its one-call probe was believed | declined; the healer waits for a rotation of its own |
+| The wait after a failed probe | compared with the pass's first exit | compared with the state as the probe went out |
+| A non-quota failure during someone else's bounce | retried after 5 s into the bounce, then bounced again | waits for the heal to finish, then retries; retried once per turn instead of bouncing |
+| The app's own search has ended `healthy: false` | 600 s wait per pass | the wait stops at once and the pass bounces (a restart is a new search) |
+| No exit has quota and the provider says when the window resets | bounce, fail, count the attempt | the turn pauses until the reset (`run.quota_pause`) and continues |
+| Eight turns resume onto a fresh window together | eight half-finished turns | at most `RIFT_MAX_ACTIVE_TURNS` (3) turns use the engine at once |
+| A heal fails while others wait for the lock | each waiter ran its own three bounces | the waiters fail at once (`heal.not_repeated`) |
+
+## Run 4
+
+RUN4_RESULTS

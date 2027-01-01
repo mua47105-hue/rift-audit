@@ -244,16 +244,16 @@ PY
 #   has to reset. The provider says when (retryAfterMs); a pause is taken only
 #   when that is at least WAZI_QUOTA_PAUSE_MIN_MS (600000) away, lasts until
 #   then less WAZI_QUOTA_PAUSE_MARGIN_S (60), and is capped at
-#   WAZI_QUOTA_PAUSE_MAX_S (4200; 0 disables pausing).
+#   WAZI_QUOTA_PAUSE_MAX_S (5400; 0 disables pausing).
 rift_quota_pause_s() {
   local after pause_s
-  [ "${WAZI_QUOTA_PAUSE_MAX_S:-4200}" -gt 0 ] 2>/dev/null || return 1
+  [ "${WAZI_QUOTA_PAUSE_MAX_S:-5400}" -gt 0 ] 2>/dev/null || return 1
   after="$(rift_retry_after_ms "$1" "${2:-0}")"
   [ -n "$after" ] || return 1
   [ "$after" -ge "${WAZI_QUOTA_PAUSE_MIN_MS:-600000}" ] 2>/dev/null || return 1
   pause_s=$(( after / 1000 - ${WAZI_QUOTA_PAUSE_MARGIN_S:-60} ))
   [ "$pause_s" -gt 0 ] 2>/dev/null || return 1
-  [ "$pause_s" -le "${WAZI_QUOTA_PAUSE_MAX_S:-4200}" ] || pause_s="${WAZI_QUOTA_PAUSE_MAX_S:-4200}"
+  [ "$pause_s" -le "${WAZI_QUOTA_PAUSE_MAX_S:-5400}" ] || pause_s="${WAZI_QUOTA_PAUSE_MAX_S:-5400}"
   echo "$pause_s"
 }
 

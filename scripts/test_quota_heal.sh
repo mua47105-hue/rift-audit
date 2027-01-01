@@ -81,9 +81,9 @@ cleanup() {
   # live run made that run's next heal find "no app" and fail).
   local pid name suffix
   for pid in $(pgrep -f -- "ai\\.wazicode rift-" 2>/dev/null); do
-    name="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)"
+    name="$(tr '\0' '\n' < "/proc/$pid/cmdline" 2>/dev/null | head -n 1)"   # argv[0] only
     case "$name" in *rift_quota_test.*) ;; *) continue ;; esac
-    suffix="$(printf '%s' "${name##*rift_quota_test.}" | tr -dc 'A-Za-z0-9')"
+    suffix="$(printf '%s' "${name##*rift_quota_test.}" | tr -dc 'A-Za-z0-9' | cut -c1-6)"
     [ -n "$suffix" ] || continue
     [ -d "${TMPDIR:-/tmp}/rift-quota-test.$suffix" ] && continue
     [ -d "/tmp/rift-quota-test.$suffix" ] && continue
@@ -318,10 +318,11 @@ case "$sub" in
     for prompt; do :; done   # the prompt is the last argument
     case "$prompt" in
       *FC_OK*) queue=probe ;;
-      *SMOKE-*) queue=call ;;
+      *SMOKE-*) queue="call${FAKE_QUEUE_SUFFIX:-}" ;;   # a case may give one runner its own queue
       *) queue=turn ;;
     esac
     raw="$(rift_fake_pop "$queue")"
+    case "$queue" in call-*) queue=call ;; esac   # a per-runner queue answers like the shared one
     behaviour="${raw%%+*}"
     printf '%s run queue=%s behaviour=%s\n' "$(date +%s%3N)" "$queue" "$raw" >> "$FAKE_DIR/opencode.log"
     case "$raw" in *+rotate*) rift_fake_rotate ;; esac
@@ -1303,11 +1304,15 @@ ctl gateway_code 200
 # the lock long before the first heal gets to its bounce.
 ctl service_down 1
 ( sleep 5; ctl service_down 0 ) >/dev/null 2>&1 &
-queue call wall+rotate wall+rotate ok ok ok ok ok ok
-queue probe ok ok ok ok ok ok
+# One response queue per runner, so the outcome does not depend on which
+# runner's first call or retry the engine happens to serve first (on a slow
+# runner a retry once took the wall meant for the other's first call).
+queue call wall+rotate ok
+queue call-b wall+rotate ok
+queue probe ok ok ok ok
 ( env ${RT_ENV[@]+"${RT_ENV[@]}"} WAZI_SMOKE_DIR="$T/con-a" WAZI_MAX_CONSECUTIVE_FAILURES=0 WAZI_SMOKE_CALLS=1 \
     bash .github/scripts/wazi_quota_smoke.sh > "$T/con-a.log" 2>&1; echo $? > "$T/con-a.rc" ) &
-( env ${RT_ENV[@]+"${RT_ENV[@]}"} WAZI_SMOKE_DIR="$T/con-b" WAZI_MAX_CONSECUTIVE_FAILURES=0 WAZI_SMOKE_CALLS=1 \
+( env ${RT_ENV[@]+"${RT_ENV[@]}"} FAKE_QUEUE_SUFFIX=-b WAZI_SMOKE_DIR="$T/con-b" WAZI_MAX_CONSECUTIVE_FAILURES=0 WAZI_SMOKE_CALLS=1 \
     bash .github/scripts/wazi_quota_smoke.sh > "$T/con-b.log" 2>&1; echo $? > "$T/con-b.rc" ) &
 wait
 check_eq "runner A exits 0" 0 "$(cat "$T/con-a.rc")"

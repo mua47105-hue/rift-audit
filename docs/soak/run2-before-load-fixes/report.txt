@@ -1,0 +1,52 @@
+events: 478 over 2336.1s
+counts: app.launch=9, app.stop=9, bounce.begin=9, bounce.done=9, call=87, call.failed=3, call.retry=6, egress.routing=9, gateway.ready=9, gateway.unhealthy=49, heal.begin=37, heal.coalesced=33, heal.coalesced_probe_failed=2, heal.lock_taken=37, heal.pass=10, heal.verified=36, probe=42, rotation.already_done=2, rotation.detected=8, rotation.observed=5, rotation.wait.begin=8, run.begin=8, service.alive=9, service.ready=9, wall.hit=33
+heals: 36  (pairs overlapping in time: 0)
+  heal 1: at 3.3s, took 171.4s, passes=3 bounces=3 probes=['wall', 'wall', 'ok'] -> heal.verified
+  heal 2: at 175.0s, took 2.8s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 3: at 178.1s, took 3.2s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 4: at 181.5s, took 3.7s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 5: at 185.5s, took 4.3s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 6: at 190.2s, took 3.5s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 7: at 194.0s, took 2.8s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 8: at 196.9s, took 2.8s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 9: at 200.0s, took 3.2s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 10: at 203.5s, took 3.0s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 11: at 206.7s, took 2.9s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 12: at 209.7s, took 2.8s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 13: at 212.7s, took 3.2s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 14: at 216.2s, took 3.4s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 15: at 219.7s, took 103.9s, passes=1 bounces=1 probes=['ok'] -> heal.verified
+  heal 16: at 324.0s, took 3.3s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 17: at 327.7s, took 3.2s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 18: at 331.0s, took 3.0s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 19: at 334.4s, took 3.7s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 20: at 338.4s, took 3.0s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 21: at 342.5s, took 3.2s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 22: at 489.4s, took 178.3s, passes=1 bounces=1 probes=['ok'] -> heal.verified
+  heal 23: at 667.9s, took 2.9s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 24: at 670.9s, took 3.1s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 25: at 674.2s, took 148.6s, passes=2 bounces=2 probes=['wall', 'wall', 'ok'] -> heal.verified
+  heal 26: at 823.2s, took 3.2s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 27: at 826.8s, took 3.4s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 28: at 830.6s, took 3.4s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 29: at 834.4s, took 224.3s, passes=2 bounces=2 probes=['wall', 'wall', 'ok'] -> heal.verified
+  heal 30: at 1059.1s, took 3.2s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 31: at 1062.5s, took 4.6s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 32: at 1067.7s, took 3.3s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 33: at 1071.2s, took 3.3s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 34: at 1075.3s, took 3.2s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 35: at 1078.9s, took 3.3s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+  heal 36: at 1083.3s, took 2.9s, passes=0 bounces=0 probes=['ok'] -> heal.verified
+bounces in total: 9; wall hits: 33
+calls that failed for a non-quota reason near a heal: 10
+  at 15.9s: unit=turn seq=1 attempt=1 rc=1 seconds=16
+  at 295.7s: unit=turn seq=1 attempt=2 rc=1 seconds=76
+  at 609.5s: unit=turn seq=2 attempt=1 rc=1 seconds=137
+  at 675.8s: unit=turn seq=2 attempt=1 rc=1 seconds=61
+  at 675.8s: unit=turn seq=2 attempt=2 rc=1 seconds=5
+  at 675.9s: unit=turn seq=3 attempt=2 rc=1 seconds=8
+  at 675.9s: unit=turn seq=3 attempt=2 rc=1 seconds=2
+  at 762.0s: unit=turn seq=2 attempt=2 rc=1 seconds=81
+  at 765.8s: unit=turn seq=3 attempt=2 rc=1 seconds=85
+  at 770.3s: unit=turn seq=3 attempt=2 rc=1 seconds=89
+workers seen: 0  turns ok: 0  turns lost: 0  free retries after a fresh exit: 0  retries after another runner's bounce: 0

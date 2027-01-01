@@ -1,0 +1,48 @@
+{"ts":1798785437441,"event":"run.begin","pid":5865,"calls":6,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","max_consecutive_failures":3}
+{"ts":1798785438553,"event":"call","pid":5865,"unit":"turn","seq":1,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":12}
+{"ts":1798785438671,"event":"wall.hit","pid":5865,"unit":"turn","seq":1,"rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798785438687,"event":"heal.lock_taken","waited_s":0,"pid":6029}
+{"ts":1798785438778,"event":"heal.begin","rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","pid":6029}
+{"ts":1798785438913,"event":"heal.pass","pass":1,"passes":3,"rotations":12,"exit_ip":"2a09:bac5:3983:2646::3d0:3d","pid":6029}
+{"ts":1798785438941,"event":"rotation.wait.begin","baseline_count":12,"wait_s":600,"baseline_last":1798784031418,"burned_ip":"2a09:bac5:3983:2646::3d0:3d","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798785439546,"event":"run.begin","pid":6095,"calls":6,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","max_consecutive_failures":3}
+{"ts":1798785440571,"event":"call","pid":6095,"unit":"turn","seq":1,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":12}
+{"ts":1798785440652,"event":"wall.hit","pid":6095,"unit":"turn","seq":1,"rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798785441473,"event":"run.begin","pid":6322,"calls":6,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","max_consecutive_failures":3}
+{"ts":1798785442530,"event":"call","pid":6322,"unit":"turn","seq":1,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":12}
+{"ts":1798785442599,"event":"wall.hit","pid":6322,"unit":"turn","seq":1,"rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798785443474,"event":"run.begin","pid":6523,"calls":6,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","max_consecutive_failures":3}
+{"ts":1798785444486,"event":"call","pid":6523,"unit":"turn","seq":1,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":12}
+{"ts":1798785444571,"event":"wall.hit","pid":6523,"unit":"turn","seq":1,"rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798785445491,"event":"run.begin","pid":6932,"calls":6,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","max_consecutive_failures":3}
+{"ts":1798785446479,"event":"call","pid":6932,"unit":"turn","seq":1,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":12}
+{"ts":1798785446558,"event":"wall.hit","pid":6932,"unit":"turn","seq":1,"rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798785447525,"event":"run.begin","pid":7176,"calls":6,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","max_consecutive_failures":3}
+{"ts":1798785448535,"event":"call","pid":7176,"unit":"turn","seq":1,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":12}
+{"ts":1798785448615,"event":"wall.hit","pid":7176,"unit":"turn","seq":1,"rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798785449561,"event":"run.begin","pid":7424,"calls":6,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","max_consecutive_failures":3}
+{"ts":1798785450633,"event":"call","pid":7424,"unit":"turn","seq":1,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":12}
+{"ts":1798785450710,"event":"wall.hit","pid":7424,"unit":"turn","seq":1,"rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798785451539,"event":"run.begin","pid":7718,"calls":6,"model":"opencode/deepseek-v4.1-flash-free#high","unit":"turn","rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d","max_consecutive_failures":3}
+{"ts":1798785452638,"event":"call","pid":7718,"unit":"turn","seq":1,"attempt":1,"verdict":"wall","rc":1,"seconds":1,"rotations":12}
+{"ts":1798785452738,"event":"wall.hit","pid":7718,"unit":"turn","seq":1,"rotations":12,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798786056943,"event":"rotation.timeout","waited_s":600,"rotations":12,"exit_ip":"2a09:bac5:3983:2646::3d0:3d","transport":"WARP built-in (WireGuard)"}
+{"ts":1798786056948,"event":"bounce.begin"}
+{"ts":1798786059364,"event":"app.stop"}
+{"ts":1798786059521,"event":"app.launch","display":":99"}
+{"ts":1798786064933,"event":"service.alive","url":"http://127.0.0.1:49374","waited_s":5}
+{"ts":1798786064998,"event":"gateway.unhealthy","http_code":"000","waited_s":5}
+{"ts":1798786070171,"event":"gateway.unhealthy","http_code":"000","waited_s":10}
+{"ts":1798786075336,"event":"gateway.unhealthy","http_code":"000","waited_s":15}
+{"ts":1798786080526,"event":"gateway.unhealthy","http_code":"000","waited_s":20}
+{"ts":1798786085734,"event":"gateway.unhealthy","http_code":"000","waited_s":25}
+{"ts":1798786090963,"event":"gateway.unhealthy","http_code":"000","waited_s":30}
+{"ts":1798786096364,"event":"gateway.unhealthy","http_code":"000","waited_s":35}
+{"ts":1798786101585,"event":"gateway.unhealthy","http_code":"000","waited_s":40}
+{"ts":1798786106762,"event":"gateway.unhealthy","http_code":"000","waited_s":45}
+{"ts":1798786111948,"event":"gateway.unhealthy","http_code":"000","waited_s":50}
+{"ts":1798786117139,"event":"gateway.unhealthy","http_code":"000","waited_s":55}
+{"ts":1798786123331,"event":"gateway.ready","port":13430,"waited_s":60,"http_code":200}
+{"ts":1798786123408,"event":"egress.routing","waited_s":60,"transport":"WARP built-in (WireGuard)","exit_ip":"2a09:bac5:3983:2646::3d0:3d"}
+{"ts":1798786123412,"event":"service.ready","waited_s":60}
+{"ts":1798786123460,"event":"bounce.done","seconds":66.5}
