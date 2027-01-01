@@ -1,0 +1,17 @@
+[wazi-app] heal pass 1/2: waiting for a new egress rotation (baseline count 1).
+[wazi-app] rotation already completed before the wait began (exit 47.57.242.119 -> 104.28.215.68).
+[wazi-app] bouncing the Wazi app (engine re-binds through the active exit)...
+[wazi-app] app launched on display :99 (log: /tmp/wazi-app.log).
+[wazi-app] ::warning::egress gateway refused the tunnel probe (http_code 000): waiting for it to recover (5s/240s).
+[wazi-app] background service is healthy after 20s; egress gateway verified (http_code 200)
+[wazi-app] heal pass 1/2: probing the engine.
+[wazi-app] free-tier window exhausted on heal pass 1/2.
+[wazi-app] waiting for the app's next egress rotation, then bouncing again.
+[wazi-app] still waiting for a new egress rotation: 0s/90s, rotations=1, active WARP built-in (MASQUE) 104.28.215.68.
+[wazi-app] rotation completed after 10s (count 1 -> 2; active WARP built-in (MASQUE) 104.28.215.68).
+[wazi-app] bouncing the Wazi app (engine re-binds through the active exit)...
+[wazi-app] app launched on display :99 (log: /tmp/wazi-app.log).
+[wazi-app] ::warning::egress gateway refused the tunnel probe (http_code 000): waiting for it to recover (5s/240s).
+[wazi-app] background service is healthy after 25s; egress gateway verified (http_code 200)
+[wazi-app] heal pass 2/2: probing the engine.
+[wazi-app] heal verified (pass 2/2); routing=True autoRotate=True rotations=3 active_transport=WARP built-in (MASQUE) exit_ip=104.28.247.70

@@ -1,0 +1,90 @@
+{
+ "events": {
+  "server.connected": {
+   "keys": [],
+   "sample": {},
+   "at": 0.01
+  },
+  "session.inbox.enqueued": {
+   "keys": [],
+   "sample": {},
+   "at": 1.05
+  },
+  "session.execution.started": {
+   "keys": [],
+   "sample": {},
+   "at": 1.05
+  },
+  "session.instructions.updated": {
+   "keys": [],
+   "sample": {},
+   "at": 1.05
+  },
+  "session.inbox.delivered": {
+   "keys": [],
+   "sample": {},
+   "at": 1.05
+  },
+  "session.step.started": {
+   "keys": [],
+   "sample": {},
+   "at": 3.29
+  },
+  "session.reasoning.started": {
+   "keys": [],
+   "sample": {},
+   "at": 3.29
+  },
+  "session.reasoning.delta": {
+   "keys": [],
+   "sample": {},
+   "at": 3.38
+  },
+  "session.text.started": {
+   "keys": [],
+   "sample": {},
+   "at": 3.57
+  },
+  "session.reasoning.ended": {
+   "keys": [],
+   "sample": {},
+   "at": 3.57
+  },
+  "session.text.delta": {
+   "keys": [],
+   "sample": {},
+   "at": 3.57
+  },
+  "session.text.ended": {
+   "keys": [],
+   "sample": {},
+   "at": 3.57
+  },
+  "session.step.streamed": {
+   "keys": [],
+   "sample": {},
+   "at": 3.57
+  },
+  "session.step.ended": {
+   "keys": [],
+   "sample": {},
+   "at": 3.57
+  },
+  "session.usage.updated": {
+   "keys": [],
+   "sample": {},
+   "at": 3.57
+  },
+  "session.execution.succeeded": {
+   "keys": [],
+   "sample": {},
+   "at": 3.57
+  }
+ },
+ "final_text": "PONG",
+ "elapsed_s": 121.63,
+ "usage": {
+  "status": 200,
+  "body": "{\"location\":{\"directory\":\"/tmp/rift-e2e/work\"},\"data\":null}"
+ }
+}

@@ -1,0 +1,3 @@
+[wazi-app] bouncing the Wazi app (engine re-binds through the active exit)...
+[wazi-app] app launched on display :99 (log: /tmp/wazi-app.log).
+[wazi-app] background service is healthy after 5s; egress gateway verified (http_code 200)

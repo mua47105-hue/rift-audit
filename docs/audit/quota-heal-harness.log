@@ -1,0 +1,270 @@
+quota-heal harness: fake runtime in /tmp/rift-quota-test.Os3Nic (app pattern: ai\.wazicode rift-rift_quota_test.Os3Nic_)
+
+== case: start: launches the fake app, service ready, first probe passes
+    ok   start exits 0
+    ok   log: probe passed on pass 1
+    ok   log: gateway probe skipped (RIFT_GATEWAY_PROBE=0)
+    ok   events: app_stopped, app_launched, gateway_skipped, service_ready, probe_passed in order
+    ok   events: exactly one app_launched
+    ok   events: probe_passed carries the mode and the active exit ip
+    ok   status exits 0
+    ok   status: app_process running
+    ok   status: service_alive yes
+    ok   status: egress summary
+    ok   status: gateway line
+    ok   status output never prints the password or a loopback URL
+PASS  start: launches the fake app, service ready, first probe passes
+
+== case: F1: heal succeeds on pass 2 after the first post-bounce probe fails
+    ok   heal exits 0
+    ok   log: pass 1 announced
+    ok   log: pass 1 probe failed with the F1 signature (exit 1, nothing after 'last lines:')
+    ok   log: pass 2 announced
+    ok   log: heal verified on pass 2
+    ok   events: heal_pass, rotation_wait_start, rotation_detected, bounce, probe_failed, heal_pass, bounce, probe_passed, heal_verified
+    ok   events: exactly two heal_pass
+    ok   events: exactly one probe_failed
+    ok   events: no heal_failed
+    ok   events: heal_verified says passes_used=2 of 3
+    ok   F4a: the rotation was detected by 1 s polling, not the old 5 s poll (waited_s) (2 < 4)
+    ok   log: rotation completed line names count and active exit
+    ok   the probe ran exactly twice (fail, then ok)
+PASS  F1: heal succeeds on pass 2 after the first post-bounce probe fails
+
+== case: F1: heal returns 1 only after every pass (probe fails on every pass)
+    ok   heal exits 1
+    ok   log: gave up only after 2 passes
+    ok   events: two heal_pass then heal_failed
+    ok   events: exactly two probe_failed (one per pass)
+    ok   events: no heal_verified
+PASS  F1: heal returns 1 only after every pass (probe fails on every pass)
+
+== case: heal: post-bounce probe hits the wall again -> waits for a new rotation, passes on the next pass
+    ok   heal exits 0
+    ok   log: the wall on heal pass 1
+    ok   log: waiting for the next rotation
+    ok   log: verified on pass 2
+    ok   events: heal_pass, probe_free_limit, a second rotation wait that is already satisfied, heal_pass, probe_passed, heal_verified
+    ok   events: two rotation waits, both satisfied without polling (rotated before each began)
+    ok   events: exactly two heal_pass
+PASS  heal: post-bounce probe hits the wall again -> waits for a new rotation, passes on the next pass
+
+== case: F4b: exit already changed -> rotation wait skipped at once
+    ok   heal exits 0
+    ok   log: exact skip message
+    ok   events: rotation_wait_start then rotation_already_done, then the bounce
+    ok   events: no rotation_detected (nothing was waited for)
+    ok   events: rotation_already_done names the burned exit
+    ok   whole heal returned in under 3000 ms (a real wait would have been 30 s) (2495 < 3000)
+    ok   log: neither the progress nor the timeout line of a real wait
+PASS  F4b: exit already changed -> rotation wait skipped at once
+
+== case: F4c: no rotation -> wait times out with a rotation_timeout event, then bounces anyway
+    ok   heal still exits 0 when the post-bounce probe passes (unchanged behaviour)
+    ok   log: timeout warning names the budget
+    ok   log: bouncing anyway
+    ok   events: rotation_wait_start, rotation_timeout, bounce, probe_passed, heal_verified
+    ok   events: rotation_timeout waited_s=4
+    ok   events: no rotation_detected
+PASS  F4c: no rotation -> wait times out with a rotation_timeout event, then bounces anyway
+
+== case: start: a wall hit on pass 1 is recovered on pass 2 (baseline: the 150-call run's start)
+    ok   start exits 0
+    ok   log: the wall on pass 1
+    ok   log: the rotation had already happened when the wait began
+    ok   log: passed on pass 2
+    ok   events: probe_free_limit, rotation_wait_start, rotation_already_done, bounce, probe_passed
+    ok   events: no start_failed
+    ok   the app was launched twice (start, then one bounce)
+PASS  start: a wall hit on pass 1 is recovered on pass 2 (baseline: the 150-call run's start)
+
+== case: F3: engine port answers but the gateway refuses tunnels (000) -> keep waiting until 200
+    ok   bounce exits 0 once the gateway answers 200
+    ok   log: names the refused tunnel probe with its code
+    ok   log: service declared healthy with the gateway verified
+    ok   events: gateway_unhealthy before gateway_ready, then service_ready
+    ok   events: gateway_unhealthy carries http_code 000
+    ok   events: gateway_ready carries http_code 200
+    ok   events: no service_unhealthy
+    ok   curl log: the probe used the loopback proxy form and the default gateway port
+PASS  F3: engine port answers but the gateway refuses tunnels (000) -> keep waiting until 200
+
+== case: F3: gateway stuck at 502 -> wait_for_service fails inside WAZI_SERVICE_WAIT_S
+    ok   bounce exits 1
+    ok   log: 502 reported
+    ok   log: the error says why (gateway refused tunnels while the engine answered)
+    ok   events: gateway_unhealthy then service_unhealthy
+    ok   events: no gateway_ready
+    ok   events: no service_ready
+    ok   returned within the 4 s budget plus one poll and the 2 s stop settle (ms) (6531 < 9000)
+PASS  F3: gateway stuck at 502 -> wait_for_service fails inside WAZI_SERVICE_WAIT_S
+
+== case: F3: egress routing off -> the gateway probe is not needed
+    ok   bounce exits 0
+    ok   log: routing off, probe not needed
+    ok   events: gateway_skipped with reason routing_off
+    ok   events: no gateway_unhealthy
+    ok   events: no gateway_ready (nothing was verified)
+    ok   curl log: no gateway probe was issued
+PASS  F3: egress routing off -> the gateway probe is not needed
+
+== case: F2: ERR_PROXY_TUNNEL right after a heal is retried once and reported as post_rotation_retries
+    ok   smoke exits 0
+    ok   summary: calls_ok 2/3
+    ok   summary: one call healed
+    ok   summary: nothing failed
+    ok   summary: post_rotation_retries: 1
+    ok   summary: VERDICT PASS
+    ok   run log: the transient was retried
+    ok   run log: call 1 healed
+    ok   evidence: the failed attempt is kept (call_1.try2.err holds the 502)
+    ok   evidence: call_1.try1.out holds the provider's wall code
+    ok   evidence: call_1.try1.err holds the wall message
+    ok   evidence: call_1.out holds the marker of the LAST attempt
+    ok   events: wall, heal, rotation detected, bounce, probe, heal_verified, post-rotation retry, call_ok
+    ok   events: call_retry_post_rotation has verdict 3 and delay 5
+    ok   events: exactly one heal_pass (the transient did not trigger a second heal)
+    ok   events: call_ok says healed=true and post_rotation_retry=true
+    ok   events: exactly three call_ok
+    ok   events: no call_failed
+    ok   the independent evidence verifier also PASSes this run
+    ok   call 1 ran three times (wall, transient, ok); calls 2 and 3 once each
+PASS  F2: ERR_PROXY_TUNNEL right after a heal is retried once and reported as post_rotation_retries
+
+== case: F2: a heal recorded by an EARLIER process (the start step) opens the grace window for call 1
+    ok   smoke exits 0
+    ok   summary: the call answered
+    ok   summary: post_rotation_retries: 1
+    ok   events: the retry, then success; no heal was run by this smoke
+    ok   events: no heal_pass (the grace came from the earlier event)
+PASS  F2: a heal recorded by an EARLIER process (the start step) opens the grace window for call 1
+
+== case: F2: outside the grace window a non-quota failure is final (no retry), as before
+    ok   smoke exits 1
+    ok   summary: the call failed
+    ok   summary: no post-rotation retry
+    ok   events: call_failed, no retry
+    ok   events: no call_retry_post_rotation
+    ok   the call ran exactly once
+PASS  F2: outside the grace window a non-quota failure is final (no retry), as before
+
+== case: F6: three calls fail in a row -> run stops early with the circuit-breaker verdict
+    ok   smoke exits 1
+    ok   summary: circuit_breaker open
+    ok   summary: three failures
+    ok   summary: exact circuit-breaker verdict line
+    ok   run log: reason printed before the summary
+    ok   only 3 of 6 calls were attempted
+    ok   only 3 call output files exist (calls 4-6 were never run)
+    ok   events: three call_failed then circuit_breaker_open, then smoke_done
+    ok   events: circuit_breaker_open consecutive=3 limit=3 units_done=3 of 6
+    ok   events: no call_ok
+    ok   events: no heal was attempted (non-quota failures, no recent rotation)
+PASS  F6: three calls fail in a row -> run stops early with the circuit-breaker verdict
+
+== case: F6: a success resets the counter (fail, fail, ok, fail, fail, fail -> stops at the 6th)
+    ok   smoke exits 1
+    ok   summary: 1 ok
+    ok   summary: 5 failed
+    ok   summary: the breaker opened on the 6th call
+    ok   events: the breaker opened only after the third consecutive failure
+    ok   events: exactly one circuit_breaker_open
+PASS  F6: a success resets the counter (fail, fail, ok, fail, fail, fail -> stops at the 6th)
+
+== case: F6: fewer consecutive failures than the limit -> run completes, breaker closed
+    ok   smoke exits 1
+    ok   summary: breaker stays closed
+    ok   summary: the ordinary FAIL verdict (not the breaker's)
+    ok   events: no circuit_breaker_open
+PASS  F6: fewer consecutive failures than the limit -> run completes, breaker closed
+
+== case: 429: a bare 429 does not trigger a heal; two consecutive bare 429s are treated as the wall
+    ok   smoke exits 0
+    ok   summary: call 1 answered without any heal
+    ok   summary: call 2 counted as healed
+    ok   summary: two bare-429 retries (one per call)
+    ok   summary: no post-rotation retry was needed
+    ok   run log: the lone 429 is retried without a heal
+    ok   run log: the second 429 in a row is the wall
+    ok   call 1 ran exactly twice (429, ok) before call 2's four runs
+    ok   events: call 1 is call_rate_limit then call_ok, with no heal before the first call_ok
+    ok   events: exactly one heal_pass (for call 2 only)
+    ok   events: the wall hit was detected by the 429 streak, with the streak recorded
+    ok   events: no wall message was ever seen
+    ok   events: the lone 429 was recorded with streak=1
+PASS  429: a bare 429 does not trigger a heal; two consecutive bare 429s are treated as the wall
+
+== case: agent task: a wall hit is healed and a transient right after it is retried (run_agent_task.sh, PASS)
+    ok   runner exits 0
+    ok   summary: both turns ok
+    ok   summary: one turn healed
+    ok   summary: nothing failed
+    ok   summary: post_rotation_retries: 1
+    ok   summary: breaker closed
+    ok   summary: VERDICT PASS
+    ok   summary: first heal at turn 1
+    ok   run log: turn 1 hit the wall
+    ok   run log: turn 2's transient was retried in place
+    ok   turns ran as planned (turn 1: wall, ok; turn 2: transient, ok)
+    ok   events: wall, heal, turn 1 ok, F2 retry, turn 2 ok
+    ok   events: the F2 retry is attributed to turn 2
+    ok   events: the wall hit was seen in the turn's own attempt output
+    ok   events: no circuit breaker
+    ok   the run-level artifacts hold the turns' output
+PASS  agent task: a wall hit is healed and a transient right after it is retried (run_agent_task.sh, PASS)
+
+== case: agent task: three failed turns in a row stop the run (run_agent_task.sh, circuit breaker)
+    ok   runner exits 1
+    ok   summary: no turn answered
+    ok   summary: three turns failed
+    ok   summary: the two post-rotation retries
+    ok   summary: breaker open
+    ok   summary: circuit-breaker verdict line
+    ok   run log: the reason, before the summary
+    ok   only turns 1-3 ran (turn 1 once, turns 2 and 3 twice); turn 4 was never started
+    ok   events: three call_failed then circuit_breaker_open, then agent_task_done
+    ok   events: circuit_breaker_open names the unit, the count and the limit
+    ok   events: a non-quota bounce-heal waited 0 s for a rotation (the capped wait)
+    ok   events: exactly one circuit_breaker_open
+PASS  agent task: three failed turns in a row stop the run (run_agent_task.sh, circuit breaker)
+
+== case: RIFT_APP_PIDFILE: the app is found and stopped through its pidfile alone
+    ok   start exits 0
+    ok   the fake app wrote the pidfile and the pid is alive
+    ok   status: app_process running (from the pidfile)
+    ok   events: the service was declared ready
+    ok   heal (2 passes) exits 0
+    ok   log: verified on pass 2
+    ok   the pidfile now names a live process (the one from the last bounce)
+    ok   app launched 3 times in total (start + one bounce per pass)
+    ok   events: three app_launched, three app_stopped (start's stop + two bounces)
+    ok   no stale pidfile remains
+PASS  RIFT_APP_PIDFILE: the app is found and stopped through its pidfile alone
+
+== case: events: well-formed JSON lines, ISO-8601 UTC ms timestamps, every required type seen, no secret
+    ok   clean: events-01.jsonl
+    ok   clean: events-02.jsonl
+    ok   clean: events-03.jsonl
+    ok   clean: events-04.jsonl
+    ok   clean: events-05.jsonl
+    ok   clean: events-06.jsonl
+    ok   clean: events-07.jsonl
+    ok   clean: events-08.jsonl
+    ok   clean: events-09.jsonl
+    ok   clean: events-10.jsonl
+    ok   clean: events-11.jsonl
+    ok   clean: events-12.jsonl
+    ok   clean: events-13.jsonl
+    ok   clean: events-14.jsonl
+    ok   clean: events-15.jsonl
+    ok   clean: events-16.jsonl
+    ok   clean: events-17.jsonl
+    ok   clean: events-18.jsonl
+    ok   clean: events-19.jsonl
+    ok   clean: events-20.jsonl
+    ok   every required event type was emitted by the real scripts in this run
+    ok   the emitter itself redacts credential-looking fields (last line of defence)
+    ok   the redacted unit event still carries a valid ms timestamp
+PASS  events: well-formed JSON lines, ISO-8601 UTC ms timestamps, every required type seen, no secret
+
+quota-heal harness: 21 case(s) passed, 0 failed, 204 checks

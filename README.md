@@ -20,6 +20,26 @@ engine and the egress, and orchestrates around it.
 > [docs/baseline.md](docs/baseline.md); the fix is the first phase-1 change. Later phases
 > add the bridge daemon, relay server and mobile app; the plan is [BRIEF.md](BRIEF.md).
 
+> **Phase 1 (branch `audit/integration`): the heal is multi-pass and observable.** Two lines of
+> work were brought together here: the builder's (events in [docs/events.md](docs/events.md), one
+> pattern table, an events verifier, a doctor) and an independent audit's (the heal fixes below).
+> **Fixed, each with a harness case:** F1 (the heal continues past a failed probe *and* past a
+> wall verdict: wait for the next rotation, bounce again, up to 3 passes), F2 (any non-quota
+> failure is retried once), F3 ("healthy" requires the egress gateway to accept a tunnel, not
+> just the engine port), F4 (a 600 s rotation wait, skipped at once when the exit already
+> changed), F6 (a run stops after 3 *consecutive* failures; a success resets the count). F5 is
+> not addressed. **Proven:** 22 harness cases against a fake runtime; the builder's 150/150
+> hammer receipt (4 heals); and on 2027-01-01 a real quota wall healed live in 70 s, where the
+> first WARP exit was itself out of quota and only a second pass recovered.
+> **Not proven:** the merged scripts on a GitHub runner.
+>
+> **Phase 2 (same branch): the phone link exists and was verified live.** A relay, a bridge
+> attached to the engine, and a phone simulator under `rift/` — see [rift/README.md](rift/README.md).
+> A phone prompt was answered by the real model through relay and bridge; a duplicate send, a
+> dropped connection and a relay restart each produced exactly one run. **Not built:** a mobile
+> app, device pairing, a hosted relay. The audit behind both phases is
+> [docs/audit-2027-01-01.md](docs/audit-2027-01-01.md).
+
 ## What is here
 
 | Path | What it is |

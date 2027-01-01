@@ -1,0 +1,24 @@
+{"ts":"2027-01-01T04:21:52.273Z","type":"heal_pass","pass":1,"passes":2,"rotations":1,"ip":"104.28.215.68"}
+{"ts":"2027-01-01T04:21:52.315Z","type":"rotation_wait_start","baseline_count":1,"wait_s":90,"baseline_last":1798777269891,"burned_ip":"47.57.242.119","active_ip":"104.28.215.68"}
+{"ts":"2027-01-01T04:21:52.335Z","type":"rotation_already_done","baseline_count":1,"burned_ip":"47.57.242.119","active_ip":"104.28.215.68"}
+{"ts":"2027-01-01T04:21:54.714Z","type":"app_stopped"}
+{"ts":"2027-01-01T04:21:54.862Z","type":"app_launched"}
+{"ts":"2027-01-01T04:22:00.298Z","type":"gateway_unhealthy","http_code":"000","waited_s":5}
+{"ts":"2027-01-01T04:22:05.495Z","type":"gateway_unhealthy","http_code":"000","waited_s":10}
+{"ts":"2027-01-01T04:22:10.679Z","type":"gateway_unhealthy","http_code":"000","waited_s":15}
+{"ts":"2027-01-01T04:22:16.290Z","type":"gateway_ready","http_code":200,"waited_s":20}
+{"ts":"2027-01-01T04:22:16.394Z","type":"service_ready","waited_s":20}
+{"ts":"2027-01-01T04:22:18.823Z","type":"probe_free_limit","mode":"heal","pass":1,"burned_ip":"104.28.215.68"}
+{"ts":"2027-01-01T04:22:18.869Z","type":"rotation_wait_start","baseline_count":1,"wait_s":90,"baseline_last":1798777269891,"burned_ip":"104.28.215.68","active_ip":"104.28.215.68"}
+{"ts":"2027-01-01T04:22:29.453Z","type":"rotation_detected","count_before":1,"count_after":2,"waited_s":10,"ip":"104.28.215.68","transport":"WARP built-in (MASQUE)"}
+{"ts":"2027-01-01T04:22:29.537Z","type":"heal_pass","pass":2,"passes":2,"rotations":2,"ip":"104.28.215.68"}
+{"ts":"2027-01-01T04:22:31.983Z","type":"app_stopped"}
+{"ts":"2027-01-01T04:22:32.142Z","type":"app_launched"}
+{"ts":"2027-01-01T04:22:37.514Z","type":"gateway_unhealthy","http_code":"000","waited_s":5}
+{"ts":"2027-01-01T04:22:42.697Z","type":"gateway_unhealthy","http_code":"000","waited_s":10}
+{"ts":"2027-01-01T04:22:47.935Z","type":"gateway_unhealthy","http_code":"000","waited_s":15}
+{"ts":"2027-01-01T04:22:53.493Z","type":"gateway_unhealthy","http_code":"000","waited_s":20}
+{"ts":"2027-01-01T04:22:58.790Z","type":"gateway_ready","http_code":200,"waited_s":25}
+{"ts":"2027-01-01T04:22:58.813Z","type":"service_ready","waited_s":25}
+{"ts":"2027-01-01T04:23:02.621Z","type":"probe_passed","mode":"heal","pass":2,"ip":"104.28.247.70","transport":"WARP built-in (MASQUE)"}
+{"ts":"2027-01-01T04:23:02.703Z","type":"heal_verified","passes_used":2,"passes":2,"rotations":3,"ip":"104.28.247.70","transport":"WARP built-in (MASQUE)"}

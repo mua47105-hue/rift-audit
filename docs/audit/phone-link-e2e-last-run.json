@@ -1,0 +1,47 @@
+{
+ "ok": true,
+ "marker": "RIFT-E2E-a322d980",
+ "relay": "ws://127.0.0.1:8787",
+ "checks": {
+  "desktop_seen": true,
+  "first_result_prompt_count": 1,
+  "first_result_duplicate": false,
+  "marker_echoed": true,
+  "exactly_one_run": true
+ },
+ "state_ok": true,
+ "roots": [
+  "/tmp/rift-e2e/work"
+ ],
+ "chat_id": "ses_d308199bcffeNx45xSGeemZ5Zo",
+ "final_text": "RIFT-E2E-a322d980",
+ "text_deltas": 1,
+ "reasoning_deltas": 0,
+ "tool_events": 0,
+ "terminal_events": [
+  "session.execution.succeeded"
+ ],
+ "user_messages": 1,
+ "assistant_messages": 1,
+ "timing": {
+  "send_to_result_s": 0.007,
+  "send_to_done_s": 2.222
+ },
+ "total_s": 2.3,
+ "quota": {
+  "engine": "opencode",
+  "directory": "/tmp/rift-e2e/work",
+  "prompts_sent": 1,
+  "busy_chats": [],
+  "usage": null,
+  "egress": {
+   "routing": true,
+   "autoRotate": true,
+   "rotations": 3,
+   "history": 3,
+   "active_transport": "WARP built-in (MASQUE)",
+   "active_ip": "104.28.247.70"
+  }
+ },
+ "edit_requests": []
+}
