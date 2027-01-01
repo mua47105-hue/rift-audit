@@ -732,7 +732,7 @@ check "events: rotation.wait.begin then rotation.already_done, then the bounce" 
   ev subseq rotation.wait.begin rotation.already_done app.stop app.launch service.ready probe heal.verified
 check "events: no rotation.observed (nothing was waited for)" ev notype rotation.observed
 check "events: rotation.already_done names the burned exit" ev has rotation.already_done "burned_ip=203.0.113.7"
-check_lt "whole heal returned in under 3000 ms (a real wait would have been 30 s)" "$elapsed_ms" 3000
+check_lt "whole heal returned in well under the 30 s wait it skipped" "$elapsed_ms" 15000   # the bounce and the probe alone take 3-4 s on a loaded runner
 check_not_grep "log: neither the progress nor the timeout line of a real wait" "$T/heal3.log" 'no new egress rotation observed|still waiting'
 case_end
 
